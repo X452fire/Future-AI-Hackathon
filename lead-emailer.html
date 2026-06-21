@@ -1,0 +1,2332 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Email Generator</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"></script>
+
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --surface: #ffffff;
+            --surface-hover: #f9f9f9;
+            --border: #e5e7eb;
+            --text-main: #000000;
+            --text-muted: #6b7280;
+            --primary: #000000;
+            --primary-hover: #333333;
+            --danger: #ef4444;
+            --success: #10b981;
+            --glass: rgba(255, 255, 255, 0.9);
+            --sidebar-width: 260px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* ── Sidebar ── */
+        .sidebar {
+            position: fixed;
+            top: 0; left: 0;
+            width: var(--sidebar-width);
+            height: 100vh;
+            background: var(--surface);
+            border-right: 1px solid var(--border);
+            z-index: 200;
+            transform: translateX(-100%);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 4px 0 24px rgba(0,0,0,0.08);
+        }
+        .sidebar.open { transform: translateX(0); }
+
+        .sidebar-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.32);
+            z-index: 150;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s;
+        }
+        .sidebar-overlay.active { opacity: 1; pointer-events: all; }
+
+        .sidebar-header {
+            padding: 1.1rem 1rem 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid var(--border);
+            flex-shrink: 0;
+        }
+        .sidebar-title {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.09em;
+            color: var(--text-muted);
+        }
+        .btn-icon {
+            background: transparent;
+            border: 1px solid var(--border);
+            border-radius: 0.375rem;
+            width: 26px; height: 26px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            color: var(--text-main);
+            transition: all 0.15s;
+        }
+        .btn-icon:hover { background: var(--surface-hover); border-color: var(--text-muted); }
+
+        .sidebar-list { flex: 1; overflow-y: auto; padding: 0.4rem; }
+
+        .instance-item {
+            display: flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.55rem 0.65rem;
+            border-radius: 0.45rem;
+            cursor: pointer;
+            transition: background 0.12s;
+            position: relative;
+        }
+        .instance-item:hover { background: var(--surface-hover); }
+        .instance-item.active { background: #f3f4f6; }
+        .instance-item.active .instance-name-display { font-weight: 600; }
+
+        .instance-name-display {
+            flex: 1;
+            font-size: 0.875rem;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
+        .instance-name-input {
+            flex: 1;
+            font-size: 0.875rem;
+            border: 1px solid var(--primary);
+            border-radius: 0.25rem;
+            padding: 0.12rem 0.35rem;
+            outline: none;
+            min-width: 0;
+            font-family: inherit;
+            background: var(--bg-color);
+        }
+
+        .instance-actions {
+            display: flex;
+            gap: 0.05rem;
+            opacity: 0;
+            transition: opacity 0.12s;
+            flex-shrink: 0;
+        }
+        .instance-item:hover .instance-actions,
+        .instance-item.active .instance-actions { opacity: 1; }
+
+        .instance-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            color: var(--text-muted);
+            padding: 0.2rem;
+            border-radius: 0.25rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: color 0.12s, background 0.12s;
+        }
+        .instance-btn:hover { color: var(--text-main); background: rgba(0,0,0,0.06); }
+        .instance-btn.del:hover { color: var(--danger); }
+
+        /* ── Nav ── */
+        .sidebar-toggle {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            padding: 0.35rem;
+            border-radius: 0.375rem;
+            color: var(--text-main);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s;
+        }
+        .sidebar-toggle:hover { background: var(--surface-hover); }
+
+        nav {
+            padding: 1rem 2rem;
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+        }
+
+        .btn {
+            background: var(--surface);
+            color: var(--text-main);
+            border: 1px solid var(--border);
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            font-size: 0.875rem;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .btn:hover { background: var(--surface-hover); border-color: var(--text-muted); }
+        .btn-primary {
+            background: var(--primary);
+            border: none;
+            color: white;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+        }
+
+        /* ── Layout ── */
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            padding: 2rem;
+            max-width: 1400px;
+            margin: 0 auto;
+            width: 100%;
+            flex: 1;
+        }
+        @media (max-width: 968px) { .container { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+        }
+        .card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 1rem;
+        }
+        .card-title { font-size: 1.125rem; font-weight: 600; }
+
+        /* ── Form ── */
+        .form-group { display: flex; flex-direction: column; gap: 0.5rem; }
+        label { font-size: 0.875rem; font-weight: 500; color: var(--text-muted); }
+
+        input[type="text"], input[type="password"], select, textarea {
+            background: var(--bg-color);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            width: 100%;
+        }
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 2px rgba(0,0,0,0.1);
+        }
+        textarea { resize: vertical; min-height: 100px; }
+
+        /* ── File Upload ── */
+        .file-drop {
+            border: 2px dashed var(--border);
+            border-radius: 0.75rem;
+            padding: 2rem;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.2s;
+            background: rgba(0,0,0,0.02);
+            position: relative;
+        }
+        .file-drop:hover, .file-drop.dragover { border-color: var(--primary); background: rgba(0,0,0,0.05); }
+        .file-drop input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+        .file-icon { font-size: 2rem; margin-bottom: 0.5rem; color: var(--text-muted); }
+        .file-info { font-size: 0.875rem; color: var(--text-muted); margin-top: 0.5rem; }
+        .file-preview {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: var(--bg-color);
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            border: 1px solid var(--border);
+            margin-top: 1rem;
+            font-size: 0.875rem;
+        }
+        .file-preview button {
+            margin-left: auto;
+            background: transparent;
+            border: none;
+            color: var(--danger);
+            cursor: pointer;
+            font-size: 1.1rem;
+        }
+
+        /* ── Output ── */
+        .output-section { display: flex; flex-direction: column; gap: 1rem; height: 100%; }
+        .output-container {
+            background: var(--bg-color);
+            border: 1px solid var(--border);
+            border-radius: 0.75rem;
+            padding: 1.5rem;
+            flex: 1;
+            overflow-y: auto;
+            min-height: 400px;
+        }
+        .email-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            margin-bottom: 1rem;
+            position: relative;
+            transition: border-color 0.3s;
+        }
+        .email-card h4 { margin-bottom: 0.5rem; color: var(--primary); }
+        .email-content { font-size: 0.9rem; line-height: 1.5; color: var(--text-muted); white-space: pre-wrap; }
+        .email-card.email-sending { border-color: #f59e0b; }
+        .email-card.email-sent    { border-color: #10b981; }
+        .email-card.email-failed  { border-color: #ef4444; }
+        .email-status-badge {
+            position: absolute; top: 0.75rem; right: 0.75rem;
+            font-size: 0.7rem; font-weight: 600; padding: 0.2rem 0.55rem;
+            border-radius: 999px; display: none;
+        }
+        .email-status-badge.sending { display:inline-block; background:#fef3c7; color:#92400e; }
+        .email-status-badge.sent    { display:inline-block; background:#d1fae5; color:#065f46; }
+        .email-status-badge.failed  { display:inline-block; background:#fee2e2; color:#991b1b; }
+        .email-recipient-line {
+            font-size: 0.78rem; color: var(--text-muted);
+            margin-bottom: 0.4rem; display: flex; align-items: center; gap: 0.3rem;
+        }
+
+        /* ── Execute bar ── */
+        .execute-section { max-width: 1400px; margin: 0 auto 2rem; padding: 0 2rem; width: 100%; }
+        .execute-bar {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 1rem; padding: 1.25rem 1.5rem;
+            display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+        }
+        .execute-bar-info { flex: 1; }
+        .execute-bar-title { font-weight: 600; font-size: 0.95rem; }
+        .execute-bar-sub  { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.15rem; }
+        .execute-progress { font-size: 0.8rem; color: var(--text-muted); margin-top: 0.4rem; display: none; }
+        .btn-execute {
+            background: var(--primary); color: white; border: none;
+            padding: 0.75rem 1.75rem; border-radius: 0.5rem; cursor: pointer;
+            font-size: 0.95rem; font-weight: 600; display: inline-flex;
+            align-items: center; gap: 0.5rem; transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); white-space: nowrap;
+        }
+        .btn-execute:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.2); }
+        .btn-execute:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        /* ── Modal ── */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.7);
+            backdrop-filter: blur(4px);
+            display: flex; align-items: center; justify-content: center;
+            z-index: 1000; opacity: 0; pointer-events: none; transition: opacity 0.2s;
+        }
+        .modal-overlay.active { opacity: 1; pointer-events: all; }
+        .modal {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 1rem; width: 100%; max-width: 450px; padding: 2rem;
+            transform: translateY(20px);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+            max-height: 90vh; overflow-y: auto;
+        }
+        .modal-overlay.active .modal { transform: translateY(0); }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; }
+        .close-btn { background: transparent; border: none; color: var(--text-muted); font-size: 1.5rem; cursor: pointer; }
+
+        /* ── Loader ── */
+        .loader { display: none; align-items: center; justify-content: center; flex-direction: column; gap: 1rem; height: 100%; }
+        .spinner { width: 40px; height: 40px; border: 3px solid rgba(0,0,0,0.1); border-radius: 50%; border-top-color: var(--primary); animation: spin 1s ease-in-out infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ── Settings ── */
+        .settings-divider { border: none; border-top: 1px solid var(--border); margin: 1.25rem 0; }
+        .settings-sec-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted); margin-bottom: 0.75rem; }
+        .provider-hint { font-size: 0.72rem; color: var(--text-muted); margin-top: 0.25rem; line-height: 1.5; }
+        .provider-hint a { color: var(--text-main); }
+
+        .hidden { display: none !important; }
+        .text-center { text-align: center; }
+
+        /* ── Lead Generator ── */
+        .upload-divider {
+            display: flex; align-items: center; gap: 0.75rem;
+            color: var(--text-muted); font-size: 0.8rem; margin-top: 0.25rem;
+        }
+        .upload-divider::before, .upload-divider::after {
+            content: ''; flex: 1; height: 1px; background: var(--border);
+        }
+
+        .leads-gen-trigger {
+            width: 100%; padding: 0.6rem 1rem;
+            background: transparent; border: 1px dashed var(--border);
+            border-radius: 0.5rem; cursor: pointer;
+            font-size: 0.85rem; color: var(--text-muted);
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 0.5rem; transition: all 0.15s; font-family: inherit;
+        }
+        .leads-gen-trigger:hover { border-color: var(--primary); color: var(--text-main); background: rgba(0,0,0,0.02); }
+        .leads-gen-trigger.active { border-style: solid; border-color: var(--primary); color: var(--text-main); background: rgba(0,0,0,0.02); }
+
+        .leads-gen-panel {
+            border: 1px solid var(--border); border-radius: 0.75rem;
+            padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem;
+            background: rgba(0,0,0,0.01);
+        }
+
+        .leads-gen-progress {
+            display: flex; align-items: center; gap: 0.6rem;
+            font-size: 0.82rem; color: var(--text-muted); padding: 0.25rem 0;
+        }
+        .spinner-sm {
+            width: 14px; height: 14px; border: 2px solid rgba(0,0,0,0.1);
+            border-radius: 50%; border-top-color: var(--primary);
+            animation: spin 0.8s ease-in-out infinite; flex-shrink: 0;
+        }
+
+        .leads-results { display: flex; flex-direction: column; gap: 0.5rem; }
+        .leads-results-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding-bottom: 0.4rem; border-bottom: 1px solid var(--border);
+        }
+        .leads-results-count { font-size: 0.8rem; color: var(--text-muted); }
+
+        .leads-select-all {
+            display: flex; align-items: center; gap: 0.4rem;
+            font-size: 0.78rem; color: var(--text-muted); cursor: pointer;
+            background: none; border: none; font-family: inherit; padding: 0;
+        }
+        .leads-select-all:hover { color: var(--text-main); }
+
+        .leads-list { display: flex; flex-direction: column; gap: 0.35rem; max-height: 260px; overflow-y: auto; }
+
+        .lead-row {
+            display: flex; align-items: flex-start; gap: 0.6rem;
+            padding: 0.6rem 0.75rem; border-radius: 0.45rem;
+            border: 1px solid var(--border); cursor: pointer;
+            transition: background 0.12s, border-color 0.12s;
+            background: var(--surface);
+        }
+        .lead-row:hover { background: var(--surface-hover); }
+        .lead-row.checked { border-color: var(--primary); background: rgba(0,0,0,0.02); }
+        .lead-row input[type="checkbox"] { margin-top: 2px; cursor: pointer; flex-shrink: 0; accent-color: var(--primary); }
+        .lead-row-body { flex: 1; min-width: 0; }
+        .lead-row-name { font-size: 0.85rem; font-weight: 600; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .lead-row-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.15rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        .lead-email-found  { color: #065f46; }
+        .lead-email-missing { color: var(--text-muted); font-style: italic; }
+        .lead-email-loading { color: var(--text-muted); }
+
+        .btn-use-leads {
+            background: var(--primary); color: white; border: none;
+            padding: 0.55rem 1rem; border-radius: 0.4rem; cursor: pointer;
+            font-size: 0.82rem; font-weight: 600; font-family: inherit;
+            transition: all 0.15s; white-space: nowrap;
+        }
+        .btn-use-leads:hover:not(:disabled) { background: var(--primary-hover); }
+        .btn-use-leads:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-use-leads-wrap { padding-top: 0.35rem; }
+
+        /* ── SMS / dual-badge cards ── */
+        .card-badges {
+            position: absolute; top: 0.75rem; right: 0.75rem;
+            display: flex; gap: 0.3rem; align-items: center;
+        }
+        .status-badge {
+            font-size: 0.68rem; font-weight: 600; padding: 0.18rem 0.5rem;
+            border-radius: 999px; display: none;
+        }
+        .status-badge.sending { display:inline-block; background:#fef3c7; color:#92400e; }
+        .status-badge.sent    { display:inline-block; background:#d1fae5; color:#065f46; }
+        .status-badge.failed  { display:inline-block; background:#fee2e2; color:#991b1b; }
+        .lead-phone-line {
+            font-size: 0.78rem; color: var(--text-muted);
+            margin-bottom: 0.25rem; display: flex; align-items: center; gap: 0.3rem;
+        }
+
+        /* ── Execute section — two bars ── */
+        .execute-section { max-width: 1400px; margin: 0 auto 2rem; padding: 0 2rem; width: 100%; display: flex; flex-direction: column; gap: 0.75rem; }
+        .execute-bar {
+            background: var(--surface); border: 1px solid var(--border);
+            border-radius: 1rem; padding: 1.1rem 1.5rem;
+            display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+        }
+        .execute-bar-info { flex: 1; min-width: 160px; }
+        .execute-bar-title { font-weight: 600; font-size: 0.9rem; }
+        .execute-bar-sub  { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.1rem; }
+        .execute-progress { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.35rem; display: none; }
+        .btn-execute {
+            background: var(--primary); color: white; border: none;
+            padding: 0.6rem 1.25rem; border-radius: 0.5rem; cursor: pointer;
+            font-size: 0.875rem; font-weight: 600; display: inline-flex;
+            align-items: center; gap: 0.4rem; transition: all 0.2s;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.12); white-space: nowrap; font-family: inherit;
+        }
+        .btn-execute:hover:not(:disabled) { background: var(--primary-hover); transform: translateY(-1px); box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+        .btn-execute:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+        .btn-execute-outline {
+            background: transparent; color: var(--text-main);
+            border: 1px solid var(--border); padding: 0.6rem 1.1rem;
+            border-radius: 0.5rem; cursor: pointer; font-size: 0.875rem;
+            font-weight: 500; display: inline-flex; align-items: center;
+            gap: 0.4rem; transition: all 0.15s; white-space: nowrap; font-family: inherit;
+        }
+        .btn-execute-outline:hover:not(:disabled) { border-color: var(--primary); background: rgba(0,0,0,0.03); }
+        .btn-execute-outline:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* ── Schedule row (inline, inside execute bar) ── */
+        .schedule-row {
+            width: 100%; display: flex; align-items: center; gap: 0.6rem;
+            padding-top: 0.6rem; border-top: 1px solid var(--border); flex-wrap: wrap;
+        }
+        .schedule-row label { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+        .schedule-row input[type="datetime-local"] {
+            font-size: 0.8rem; padding: 0.4rem 0.6rem;
+            border: 1px solid var(--border); border-radius: 0.4rem;
+            background: var(--bg-color); color: var(--text-main); font-family: inherit;
+            width: auto; flex: 1; min-width: 160px;
+        }
+        .schedule-row input[type="datetime-local"]:focus { outline: none; border-color: var(--primary); }
+        .schedule-warning { font-size: 0.72rem; color: #92400e; background: #fef3c7; padding: 0.25rem 0.6rem; border-radius: 0.3rem; }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <span class="sidebar-title">Sessions</span>
+            <button class="btn-icon" id="newInstanceBtn" aria-label="New session">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>
+        <div class="sidebar-list" id="instanceList"></div>
+    </div>
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <!-- Navbar -->
+    <nav>
+        <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open sessions sidebar">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
+        <div>
+            <button class="btn" id="settingsBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                Settings
+            </button>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <div class="container">
+
+        <!-- Input Section -->
+        <div class="card">
+            <div class="card-header">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+                <h2 class="card-title">1. Input Configuration</h2>
+            </div>
+
+            <div class="form-group">
+                <label for="leadsFile">Upload Leads Data (PDF or Screenshot)</label>
+                <div class="file-drop" id="leadsDrop">
+                    <input type="file" id="leadsFile" accept=".pdf,image/*">
+                    <div class="file-icon">📁</div>
+                    <div>Drag & drop or click to upload</div>
+                    <div class="file-info">Supports PDF, PNG, JPG</div>
+                </div>
+                <div id="leadsPreview" class="file-preview hidden">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/></svg>
+                    <span id="leadsFileName">file.pdf</span>
+                    <button id="removeLeads" title="Remove">&times;</button>
+                </div>
+            </div>
+
+            <!-- Generate Leads -->
+            <div class="upload-divider">or</div>
+            <button class="leads-gen-trigger" id="generateLeadsToggle">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                Generate Leads
+            </button>
+
+            <div class="leads-gen-panel hidden" id="leadsGenPanel">
+                <div class="form-group">
+                    <label>Industry / Keyword</label>
+                    <input type="text" id="leadsKeyword" placeholder="e.g. dental clinics, law firms, SaaS startups">
+                </div>
+                <div style="display:grid;grid-template-columns:1fr auto;gap:0.5rem;">
+                    <div class="form-group">
+                        <label>Location</label>
+                        <input type="text" id="leadsLocation" placeholder="e.g. Chicago IL, London">
+                    </div>
+                    <div class="form-group">
+                        <label>Max</label>
+                        <select id="leadsMaxCount" style="width:auto;">
+                            <option value="5">5</option>
+                            <option value="10" selected>10</option>
+                            <option value="20">20</option>
+                        </select>
+                    </div>
+                </div>
+                <button class="btn btn-primary" id="findLeadsBtn" style="justify-content:center;">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    Find Leads
+                </button>
+
+                <div class="leads-gen-progress hidden" id="leadsGenProgress">
+                    <div class="spinner-sm"></div>
+                    <span id="leadsGenProgressText">Searching...</span>
+                </div>
+
+                <div class="leads-results hidden" id="leadsResults">
+                    <div class="leads-results-header">
+                        <button class="leads-select-all" id="selectAllLeads">
+                            <input type="checkbox" id="selectAllCheck" checked>
+                            <span id="leadsResultsCount">0 leads</span>
+                        </button>
+                        <div class="btn-use-leads-wrap">
+                            <button class="btn-use-leads" id="useLeadsBtn">Use Selected ›</button>
+                        </div>
+                    </div>
+                    <div class="leads-list" id="leadsList"></div>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-top:1rem;">
+                <label>Email Structure & Instructions (Text)</label>
+                <textarea id="emailInstructions" placeholder="e.g. Write a friendly outreach email. Mention their pain point and propose our AI solution. Keep it under 150 words..."></textarea>
+            </div>
+
+            <div class="form-group">
+                <label for="templateFile">Email Structure Template (Optional PDF/Screenshot)</label>
+                <div class="file-drop" id="templateDrop" style="padding:1rem;">
+                    <input type="file" id="templateFile" accept=".pdf,image/*">
+                    <div style="font-size:0.875rem;">Upload visual template or reference</div>
+                </div>
+                <div id="templatePreview" class="file-preview hidden">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/></svg>
+                    <span id="templateFileName">template.pdf</span>
+                    <button id="removeTemplate" title="Remove">&times;</button>
+                </div>
+            </div>
+
+            <button class="btn btn-primary" id="generateBtn" style="margin-top:auto;padding:1rem;justify-content:center;font-size:1rem;">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                Generate Emails
+            </button>
+        </div>
+
+        <!-- Output Section -->
+        <div class="card output-section">
+            <div class="card-header">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <h2 class="card-title">2. Generated Output</h2>
+                <button class="btn hidden" id="downloadPdfBtn" style="margin-left:auto;">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    Download PDF
+                </button>
+            </div>
+
+            <div class="output-container" id="outputContainer">
+                <div class="text-center" style="color:var(--text-muted);margin-top:5rem;" id="emptyState">
+                    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:1rem;opacity:0.5;"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+                    <p>Upload your leads and configure instructions<br>to generate personalized emails.</p>
+                </div>
+                <div class="loader" id="loader">
+                    <div class="spinner"></div>
+                    <p style="color:var(--primary);font-weight:500;">AI is analyzing and writing...</p>
+                </div>
+                <div id="resultsList"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Execute Section -->
+    <div class="execute-section" id="executeSection" style="display:none;">
+
+        <!-- Email Bar -->
+        <div class="execute-bar" id="emailExecuteBar">
+            <div class="execute-bar-info">
+                <div class="execute-bar-title">✉ Email</div>
+                <div class="execute-bar-sub">Send generated emails via Gmail or Outlook.</div>
+                <div class="execute-progress" id="emailProgress" aria-live="polite"></div>
+            </div>
+            <select id="executeProvider" class="btn" style="padding:0.5rem 0.75rem;">
+                <option value="gmail">Gmail</option>
+                <option value="outlook">Outlook</option>
+            </select>
+            <button class="btn-execute" id="sendEmailNowBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                Send Now
+            </button>
+            <button class="btn-execute-outline" id="scheduleEmailBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                Schedule
+            </button>
+            <!-- Schedule row (hidden until Schedule clicked) -->
+            <div class="schedule-row hidden" id="emailScheduleRow">
+                <label>Send at:</label>
+                <input type="datetime-local" id="emailScheduleTime">
+                <button class="btn-execute" id="confirmEmailScheduleBtn">Confirm Schedule</button>
+                <span class="schedule-warning">⚠ Tab must stay open</span>
+            </div>
+        </div>
+
+        <!-- SMS Bar -->
+        <div class="execute-bar" id="smsExecuteBar">
+            <div class="execute-bar-info">
+                <div class="execute-bar-title">💬 SMS via Twilio</div>
+                <div class="execute-bar-sub">Send a text message to each lead's phone number.</div>
+                <div class="execute-progress" id="smsProgress" aria-live="polite"></div>
+            </div>
+            <button class="btn-execute" id="sendSmsNowBtn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                Send SMS Now
+            </button>
+            <button class="btn-execute-outline" id="scheduleSmsBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                Schedule SMS
+            </button>
+            <!-- Schedule row (hidden until Schedule SMS clicked) -->
+            <div class="schedule-row hidden" id="smsScheduleRow">
+                <label>Send at:</label>
+                <input type="datetime-local" id="smsScheduleTime">
+                <button class="btn-execute" id="confirmSmsScheduleBtn">Confirm Schedule</button>
+                <span class="schedule-warning">⚠ Tab must stay open</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Settings Modal -->
+    <div class="modal-overlay" id="settingsModal">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+            <div class="modal-header">
+                <h3 id="settingsTitle" style="display:flex;align-items:center;gap:0.5rem;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    API Settings
+                </h3>
+                <button class="close-btn" id="closeSettings" aria-label="Close settings">&times;</button>
+            </div>
+
+            <div style="background:#f9fafb;border:1px solid var(--border);border-radius:0.5rem;padding:0.85rem 1rem;margin-bottom:1.25rem;font-size:0.8rem;line-height:1.9;">
+                <div style="font-weight:700;font-size:0.75rem;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-muted);margin-bottom:0.5rem;">Getting started</div>
+                <ol style="margin:0 0 0 1.1rem;padding:0;color:var(--text-main);">
+                    <li>Pick an AI provider below and paste its API key <em>(required)</em></li>
+                    <li>Add a <strong>Google Maps key</strong> to use Generate Leads <em>(optional)</em></li>
+                    <li>Add a <strong>Hunter.io key</strong> to enrich leads with email addresses <em>(optional)</em></li>
+                    <li>Add a <strong>Gmail Apps Script URL</strong> (or Outlook Client ID) to send emails directly <em>(optional)</em></li>
+                    <li>Deploy the <strong>Twilio Function</strong> and paste its URL to send SMS <em>(optional)</em></li>
+                </ol>
+            </div>
+
+            <div class="settings-sec-label">🤖 AI Generation</div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+                <label>AI Provider</label>
+                <select id="apiProvider">
+                    <option value="openai">OpenAI (GPT-4o)</option>
+                    <option value="gemini">Google (Gemini 2.0 Flash)</option>
+                    <option value="anthropic" disabled>Anthropic (Claude) — requires proxy, not supported</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+                <label>API Key</label>
+                <input type="password" id="apiKey" placeholder="Paste your API key here...">
+            </div>
+
+            <hr class="settings-divider">
+            <div class="settings-sec-label">🔍 Lead Generation (Optional)</div>
+            <p class="provider-hint" style="margin-bottom:0.75rem;">
+                Power the <strong>Generate Leads</strong> button. Both keys are optional — without Hunter.io, leads are found but emails won't be enriched.
+            </p>
+
+            <div class="form-group" style="margin-bottom:0.5rem;">
+                <label>Google Maps API Key</label>
+                <input type="password" id="googleMapsKey" placeholder="AIzaSy...">
+                <div class="provider-hint" style="margin-top:0.4rem;">
+                    Searches for real businesses by keyword + location (Google Places).<br>
+                    <strong>How to get it:</strong>
+                    <ol style="margin:0.3rem 0 0 1rem;line-height:1.8;">
+                        <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank">console.cloud.google.com → Credentials</a></li>
+                        <li>Click <em>Create Credentials → API Key</em></li>
+                        <li>Under <em>API restrictions</em>, enable <strong>Places API (New)</strong></li>
+                        <li>Under <em>Application restrictions</em>, add your page URL as an HTTP referrer</li>
+                    </ol>
+                    Free tier: $200/month credit (~5,000–10,000 searches).
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+                <label>Hunter.io API Key <span style="font-weight:400;font-size:0.72rem;">(email enrichment)</span></label>
+                <input type="password" id="hunterKey" placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx">
+                <div class="provider-hint" style="margin-top:0.4rem;">
+                    Finds email addresses for each discovered business domain.<br>
+                    <strong>How to get it:</strong>
+                    <ol style="margin:0.3rem 0 0 1rem;line-height:1.8;">
+                        <li>Sign up free at <a href="https://hunter.io" target="_blank">hunter.io</a></li>
+                        <li>Go to <a href="https://hunter.io/api-keys" target="_blank">hunter.io/api-keys</a> and copy your key</li>
+                    </ol>
+                    Free tier: 25 domain searches/month. Each lead generation run uses 1 search per business found.
+                </div>
+            </div>
+
+            <hr class="settings-divider">
+            <div class="settings-sec-label">💬 SMS Delivery — Twilio (Optional)</div>
+            <p class="provider-hint" style="margin-bottom:0.75rem;">
+                Enables the <strong>Send SMS Now</strong> and <strong>Schedule SMS</strong> buttons. Requires a free Twilio account and a one-time 5-minute Function setup.
+            </p>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+                <label>Twilio Function URL</label>
+                <input type="text" id="twilioFnUrl" placeholder="https://your-service-xxxx.twil.io/send-sms">
+                <div class="provider-hint" style="margin-top:0.5rem;">
+                    <strong>Setup (5 minutes):</strong>
+                    <ol style="margin:0.4rem 0 0 1rem;line-height:2;">
+                        <li>Sign up free at <a href="https://twilio.com" target="_blank">twilio.com</a> — free trial gives ~$15 credit (~1,900 SMS)</li>
+                        <li>Buy a phone number: <a href="https://console.twilio.com/us1/develop/phone-numbers/manage/search" target="_blank">Console → Phone Numbers → Buy a Number</a> (~$1/month)</li>
+                        <li>Go to <a href="https://console.twilio.com/us1/develop/functions/services" target="_blank">Console → Functions &amp; Assets → Services</a> → <em>Create Service</em> (any name)</li>
+                        <li>Click <em>Add Function</em> → set path to <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">/send-sms</code></li>
+                        <li>Replace the default code with the code below, then click <em>Save</em></li>
+                        <li>Click <em>Environment Variables</em> → add <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">FROM_NUMBER</code> = your Twilio number (e.g. <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">+12025551234</code>)</li>
+                        <li>Click <em>Deploy All</em> → copy the Function URL and paste it above</li>
+                    </ol>
+                    <details style="margin-top:0.6rem;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:0.75rem;">Show Function code to paste ▸</summary>
+                        <pre style="margin-top:0.4rem;padding:0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.7rem;overflow-x:auto;white-space:pre;line-height:1.6;">exports.handler = function(context, event, callback) {
+  const res = new Twilio.Response();
+  res.appendHeader('Access-Control-Allow-Origin', '*');
+  res.appendHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.appendHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.appendHeader('Content-Type', 'application/json');
+  if (event.request?.method === 'OPTIONS') {
+    res.setStatusCode(200); return callback(null, res);
+  }
+  context.getTwilioClient().messages
+    .create({ to: event.to, from: context.FROM_NUMBER, body: event.body })
+    .then(m => { res.setBody(JSON.stringify({ success: true, sid: m.sid })); callback(null, res); })
+    .catch(e => { res.setStatusCode(500); res.setBody(JSON.stringify({ success: false, error: e.message })); callback(null, res); });
+};</pre>
+                    </details>
+                    <div style="margin-top:0.5rem;">SMS cost: ~$0.0079/message after trial. Sends from your Twilio number, not your personal number.</div>
+                </div>
+            </div>
+
+            <hr class="settings-divider">
+            <div class="settings-sec-label">📬 Email Delivery (Optional)</div>
+            <p class="provider-hint" style="margin-bottom:0.75rem;">Enter your OAuth Client ID(s) to enable the <strong>Send Now</strong> and <strong>Schedule</strong> email buttons.</p>
+
+            <div class="form-group" style="margin-bottom:1rem;">
+                <label>Gmail — Apps Script Web App URL</label>
+                <input type="text" id="appsScriptUrl" placeholder="https://script.google.com/macros/s/…/exec">
+                <div class="provider-hint" style="margin-top:0.5rem;">
+                    Sends and schedules emails directly from your Gmail account.<br>
+                    <strong>Setup (5 minutes):</strong>
+                    <ol style="margin:0.3rem 0 0 1rem;line-height:2;">
+                        <li>Go to <a href="https://script.google.com" target="_blank">script.google.com</a> → click <em>New project</em></li>
+                        <li>Replace all default code with the code in the block below, then click <em>Save</em> (Ctrl+S)</li>
+                        <li><strong style="color:#b45309;">Critical:</strong> In the editor, select <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">authorize</code> from the function dropdown and click <em>Run</em> → approve Gmail access when the popup appears. This must be done before deploying.</li>
+                        <li>Click <em>Deploy</em> → <em>New deployment</em> → gear icon → <strong>Web app</strong></li>
+                        <li>Set <em>Execute as</em>: <strong>Me</strong> &nbsp;·&nbsp; <em>Who has access</em>: <strong>Anyone</strong></li>
+                        <li>Click <em>Deploy</em> → copy the Web App URL → paste it above → Save Configuration</li>
+                    </ol>
+                    <details style="margin-top:0.6rem;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:0.75rem;">Show Apps Script code to paste ▸</summary>
+                        <pre style="margin-top:0.4rem;padding:0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.68rem;overflow-x:auto;white-space:pre;line-height:1.6;user-select:all;">// STEP 1 — before deploying: select "authorize" in the Run dropdown
+// and click Run. Approve the Gmail popup that appears.
+function authorize() {
+  GmailApp.getInboxThreads(0, 1);
+  Logger.log('Gmail authorized.');
+}
+
+// doGet handles all browser requests (Apps Script redirects cross-origin
+// POST to GET, so we read the payload from the ?data= query parameter).
+function doGet(e) {
+  try {
+    var data = JSON.parse(e.parameter.data || '{}');
+    return handleRequest(data);
+  } catch (err) {
+    return json({ error: err.message });
+  }
+}
+
+// doPost handles direct POST calls (non-browser environments).
+function doPost(e) {
+  try {
+    var data = JSON.parse(e.postData.contents);
+    return handleRequest(data);
+  } catch (err) {
+    return json({ error: err.message });
+  }
+}
+
+function handleRequest(data) {
+  if (data.action === 'send') {
+    data.emails.forEach(function(em) {
+      if (em.to) GmailApp.sendEmail(em.to, em.subject, em.body);
+    });
+    return json({ success: true });
+  }
+
+  if (data.action === 'schedule') {
+    var props = PropertiesService.getScriptProperties();
+    var queue = JSON.parse(props.getProperty('email_queue') || '[]');
+    queue.push({ emails: data.emails, sendAt: data.sendAt, id: Utilities.getUuid() });
+    props.setProperty('email_queue', JSON.stringify(queue));
+    ensureTrigger_();
+    return json({ success: true });
+  }
+
+  return json({ error: 'Unknown action: ' + data.action });
+}
+
+function processEmailQueue() {
+  var props = PropertiesService.getScriptProperties();
+  var queue = JSON.parse(props.getProperty('email_queue') || '[]');
+  var now = new Date();
+  var remaining = [];
+
+  queue.forEach(function(job) {
+    if (new Date(job.sendAt) <= now) {
+      job.emails.forEach(function(em) {
+        try { if (em.to) GmailApp.sendEmail(em.to, em.subject, em.body); }
+        catch (err) { console.error('Send failed: ' + err.message); }
+      });
+    } else {
+      remaining.push(job);
+    }
+  });
+
+  props.setProperty('email_queue', JSON.stringify(remaining));
+
+  if (!remaining.length) {
+    ScriptApp.getProjectTriggers().forEach(function(t) {
+      if (t.getHandlerFunction() === 'processEmailQueue') ScriptApp.deleteTrigger(t);
+    });
+  }
+}
+
+function ensureTrigger_() {
+  var has = ScriptApp.getProjectTriggers().some(function(t) {
+    return t.getHandlerFunction() === 'processEmailQueue';
+  });
+  if (!has) ScriptApp.newTrigger('processEmailQueue').timeBased().everyMinutes(1).create();
+}
+
+function json(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                    </details>
+                    <div style="margin-top:0.4rem;">Emails send from your own Gmail. Scheduled sends run on Google's servers — the tab can be closed after scheduling.</div>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:1.25rem;">
+                <label>Outlook / Microsoft 365 — OAuth Client ID</label>
+                <input type="text" id="outlookClientId" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx">
+                <div class="provider-hint">Register at <a href="https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps" target="_blank">Azure App Registrations</a> → Single-page app (SPA).</div>
+            </div>
+
+            <hr class="settings-divider">
+            <details style="margin-bottom:1.25rem;">
+                <summary style="cursor:pointer;font-weight:600;font-size:0.8rem;color:var(--text-muted);list-style:none;display:flex;align-items:center;gap:0.4rem;">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                    Troubleshooting
+                </summary>
+                <table style="width:100%;border-collapse:collapse;font-size:0.75rem;margin-top:0.75rem;line-height:1.6;">
+                    <thead>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <th style="text-align:left;padding:0.3rem 0.5rem;color:var(--text-muted);font-weight:600;">Symptom</th>
+                            <th style="text-align:left;padding:0.3rem 0.5rem;color:var(--text-muted);font-weight:600;">Fix</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <td style="padding:0.35rem 0.5rem;">Gmail send fails / "No Apps Script URL"</td>
+                            <td style="padding:0.35rem 0.5rem;">Paste your deployed Apps Script URL in Settings. Ensure <em>Who has access</em> is set to <strong>Anyone</strong> when deploying.</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <td style="padding:0.35rem 0.5rem;">Apps Script returns an authorization error</td>
+                            <td style="padding:0.35rem 0.5rem;">In the Apps Script editor, select <strong>authorize</strong> in the function dropdown and click <em>Run</em>. Approve the Gmail popup. Then redeploy as a new deployment.</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <td style="padding:0.35rem 0.5rem;">"Could not parse AI output" error</td>
+                            <td style="padding:0.35rem 0.5rem;">Try regenerating. If it persists, check your API key quota or switch provider.</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <td style="padding:0.35rem 0.5rem;">"Google Places error" on Find Leads</td>
+                            <td style="padding:0.35rem 0.5rem;">Ensure "Places API (New)" is enabled in Google Cloud Console — not the legacy "Places API".</td>
+                        </tr>
+                        <tr style="border-bottom:1px solid var(--border);">
+                            <td style="padding:0.35rem 0.5rem;">SMS fails / HTTP 403 or 401</td>
+                            <td style="padding:0.35rem 0.5rem;">Re-check the Twilio Function is deployed and the FROM_NUMBER environment variable is set.</td>
+                        </tr>
+                        <tr>
+                            <td style="padding:0.35rem 0.5rem;">Sessions lost after refresh</td>
+                            <td style="padding:0.35rem 0.5rem;">localStorage was cleared or quota exceeded (large file uploads). Avoid uploading very large PDFs.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </details>
+
+            <button class="btn btn-primary" id="saveSettings" style="width:100%;justify-content:center;">Save Configuration</button>
+        </div>
+    </div>
+
+    <script>
+    /* ═══════════════════════════════════════════════════════════════
+       HOW THIS FILE WORKS
+       ───────────────────────────────────────────────────────────────
+       Entry point : init() — called at bottom of script on page load.
+                     Restores localStorage sessions or creates the first one.
+
+       Session lifecycle:
+         createNewInstance()  — push a new session object into instances[]
+         switchToInstance(id) — sync UI from that session's stored state
+         saveAppState()       — serialize all sessions to localStorage
+         loadAppState()       — deserialize; returns the activeInstanceId
+
+       Main data flow:
+         1. User uploads a file OR uses Generate Leads panel
+            → state.leadsExtractedText / state.leadsDataURL populated
+         2. User clicks "Generate Emails"
+            → callGemini / callOpenAI sends prompt + lead data to AI API
+            → renderResults() parses the JSON array and calls renderEmailCards()
+         3. Execute bars appear; user sends via Gmail/Outlook or Twilio SMS
+
+       localStorage keys:
+         lg_app_state             — full serialized session state (all instances)
+         leadforge_provider       — selected AI provider
+         leadforge_apikey         — AI API key
+         lg_apps_script_url       — Gmail Apps Script web app URL
+         leadforge_outlook_clientid — Outlook OAuth client ID
+         lg_maps_key              — Google Places API key
+         lg_hunter_key            — Hunter.io API key
+         lg_twilio_fn_url         — Twilio Function URL (CORS proxy for SMS)
+       ═══════════════════════════════════════════════════════════════ */
+
+    /* ═══════════════════════════════════════════════════════════════
+       ARCHITECTURE — DATA FLOW
+       ───────────────────────────────────────────────────────────────
+       User browser
+         │
+         ├─ AI generation ──────────► OpenAI / Gemini API
+         │
+         ├─ Lead discovery ─────────► Google Places API (New)
+         │                └─────────► Hunter.io (email enrichment, optional)
+         │
+         ├─ Email send ─────────────► Gmail via Apps Script web app
+         │                └─────────► Outlook Graph API (OAuth via MSAL)
+         │
+         ├─ SMS send ───────────────► Twilio Function (user-deployed proxy)
+         │                               └──────────► Twilio REST API
+         │
+         └─ State persistence ──────► localStorage (browser)
+       ═══════════════════════════════════════════════════════════════ */
+
+    /* ═══════════════════════════════════════════════════════════════
+       ARCHITECTURE DECISIONS
+       ───────────────────────────────────────────────────────────────
+       ADR-1: Single-file HTML, no build step
+         Why: Maximum portability — the file can be opened directly from the
+              filesystem or any static host with zero setup.
+         Trade-off: No module bundling, no tree-shaking, all code in one file.
+
+       ADR-2: Twilio Function as SMS proxy
+         Why: Twilio's REST API blocks direct browser requests (CORS). Rather
+              than embed credentials in the client, users deploy their own
+              serverless Function that proxies the call. Credentials stay
+              server-side inside the Function's environment variables.
+         Trade-off: One-time 5-minute setup required per user.
+
+       ADR-3: Google Places API (New) for lead discovery
+         Why: The New API (`places.googleapis.com/v1/places:searchText`) is
+              CORS-friendly and accepts a POST with `X-Goog-Api-Key` header.
+              The legacy Places API requires server-side proxying.
+         Trade-off: Requires enabling "Places API (New)" specifically in GCP;
+              enabling only "Places API" (legacy) will not work.
+
+       ADR-4: localStorage for persistence
+         Why: No backend available. localStorage survives page refresh, supports
+              multi-session state, and requires zero infrastructure.
+         Trade-off: Unencrypted, limited to ~5 MB, wiped on "Clear Site Data".
+              Large file dataURLs may exceed quota — handled with a retry that
+              drops binary dataURLs but keeps extracted text and emails.
+
+       ADR-5: Manual escapeHtml() instead of a templating library
+         Why: Keeps zero runtime dependencies beyond the CDN scripts already
+              required for PDF.js, jsPDF, and MSAL.
+         Trade-off: Every new innerHTML assignment must remember to escape —
+              no automatic enforcement.
+       ═══════════════════════════════════════════════════════════════ */
+
+    // ═══════════════════════════════════════════════
+    //  Instance Management
+    // ═══════════════════════════════════════════════
+    let instanceCounter = 0;
+    let activeInstanceId = null;
+    const instances = [];
+
+    function createNewInstance() {
+        instanceCounter++;
+        const inst = {
+            id: instanceCounter,
+            name: `Untitled ${instanceCounter}`,
+            leads:    { dataURL: null, mimeType: null, extractedText: null, fileName: null },
+            template: { dataURL: null, mimeType: null, extractedText: null, fileName: null },
+            emailInstructions: '',
+            generatedEmails: []
+        };
+        instances.push(inst);
+        return inst;
+    }
+
+    function getActiveInstance() {
+        return instances.find(i => i.id === activeInstanceId) || null;
+    }
+
+    function switchToInstance(id) {
+        activeInstanceId = id;
+        const inst = getActiveInstance();
+        if (!inst) return;
+
+        // Restore working state
+        state.leadsDataURL        = inst.leads.dataURL;
+        state.leadsMimeType       = inst.leads.mimeType;
+        state.leadsExtractedText  = inst.leads.extractedText;
+        state.templateDataURL     = inst.template.dataURL;
+        state.templateMimeType    = inst.template.mimeType;
+        state.templateExtractedText = inst.template.extractedText;
+        state.generatedEmails     = [...inst.generatedEmails];
+
+        // Form fields
+        els.emailInstructions.value = inst.emailInstructions;
+
+        // Leads file UI
+        if (inst.leads.fileName) {
+            els.leadsFileName.textContent = inst.leads.fileName;
+            els.leadsDrop.classList.add('hidden');
+            els.leadsPreview.classList.remove('hidden');
+        } else {
+            els.leadsDrop.classList.remove('hidden');
+            els.leadsPreview.classList.add('hidden');
+        }
+
+        // Template file UI
+        if (inst.template.fileName) {
+            els.templateFileName.textContent = inst.template.fileName;
+            els.templateDrop.classList.add('hidden');
+            els.templatePreview.classList.remove('hidden');
+        } else {
+            els.templateDrop.classList.remove('hidden');
+            els.templatePreview.classList.add('hidden');
+        }
+
+        // Email output
+        els.resultsList.innerHTML = '';
+        if (inst.generatedEmails.length) {
+            els.emptyState.classList.add('hidden');
+            renderEmailCards(inst.generatedEmails);
+            els.downloadPdfBtn.classList.remove('hidden');
+            document.getElementById('executeSection').style.display = 'block';
+            updateExecuteProviderOptions();
+        } else {
+            els.emptyState.classList.remove('hidden');
+            els.downloadPdfBtn.classList.add('hidden');
+            document.getElementById('executeSection').style.display = 'none';
+        }
+
+        renderInstanceList();
+        saveAppState();
+    }
+
+    function deleteInstance(id) {
+        if (instances.length === 1) return;
+        const idx = instances.findIndex(i => i.id === id);
+        if (idx === -1) return;
+        instances.splice(idx, 1);
+        if (activeInstanceId === id) {
+            const next = instances[Math.min(idx, instances.length - 1)];
+            activeInstanceId = null;
+            switchToInstance(next.id);
+        } else {
+            renderInstanceList();
+            saveAppState();
+        }
+    }
+
+    function escapeHtml(str) {
+        return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function renderInstanceList() {
+        const list = document.getElementById('instanceList');
+        list.innerHTML = '';
+        instances.forEach(inst => {
+            const item = document.createElement('div');
+            item.className = 'instance-item' + (inst.id === activeInstanceId ? ' active' : '');
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'instance-name-display';
+            nameSpan.textContent = inst.name;
+
+            const actions = document.createElement('div');
+            actions.className = 'instance-actions';
+
+            // Rename button
+            const renameBtn = document.createElement('button');
+            renameBtn.className = 'instance-btn';
+            renameBtn.setAttribute('aria-label', 'Rename session');
+            renameBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`;
+            actions.appendChild(renameBtn);
+
+            // Delete button (only when more than 1 instance)
+            if (instances.length > 1) {
+                const delBtn = document.createElement('button');
+                delBtn.className = 'instance-btn del';
+                delBtn.setAttribute('aria-label', 'Delete session');
+                delBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>`;
+                delBtn.addEventListener('click', e => { e.stopPropagation(); deleteInstance(inst.id); });
+                actions.appendChild(delBtn);
+            }
+
+            item.appendChild(nameSpan);
+            item.appendChild(actions);
+
+            // Switch on click
+            item.addEventListener('click', e => {
+                if (e.target.closest('.instance-btn')) return;
+                if (inst.id !== activeInstanceId) switchToInstance(inst.id);
+                closeSidebar();
+            });
+
+            // Rename via button or double-click
+            function startRename() {
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'instance-name-input';
+                input.value = inst.name;
+                nameSpan.replaceWith(input);
+                input.focus();
+                input.select();
+
+                function commit() {
+                    inst.name = input.value.trim() || inst.name;
+                    const fresh = document.createElement('span');
+                    fresh.className = 'instance-name-display';
+                    fresh.textContent = inst.name;
+                    input.replaceWith(fresh);
+                    saveAppState();
+                }
+                input.addEventListener('blur', commit);
+                input.addEventListener('keydown', e => {
+                    if (e.key === 'Enter')  { e.preventDefault(); commit(); }
+                    if (e.key === 'Escape') { input.value = inst.name; input.blur(); }
+                });
+            }
+
+            renameBtn.addEventListener('click', e => { e.stopPropagation(); startRename(); });
+            item.addEventListener('dblclick', e => { if (!e.target.classList.contains('instance-name-input')) startRename(); });
+
+            list.appendChild(item);
+        });
+    }
+
+    // Sidebar open/close
+    function openSidebar()  { document.getElementById('sidebar').classList.add('open'); document.getElementById('sidebarOverlay').classList.add('active'); }
+    function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); document.getElementById('sidebarOverlay').classList.remove('active'); }
+
+    document.getElementById('sidebarToggle').addEventListener('click', () => {
+        document.getElementById('sidebar').classList.contains('open') ? closeSidebar() : openSidebar();
+    });
+    document.getElementById('sidebarOverlay').addEventListener('click', closeSidebar);
+    document.getElementById('newInstanceBtn').addEventListener('click', () => {
+        switchToInstance(createNewInstance().id);
+        // saveAppState already called inside switchToInstance
+    });
+
+    // ═══════════════════════════════════════════════
+    //  Working State (mirrors active instance)
+    // ═══════════════════════════════════════════════
+    const state = {
+        leadsDataURL: null, leadsMimeType: null, leadsExtractedText: null,
+        templateDataURL: null, templateMimeType: null, templateExtractedText: null,
+        generatedEmails: []
+    };
+
+    // ═══════════════════════════════════════════════
+    //  DOM Elements
+    // ═══════════════════════════════════════════════
+    const els = {
+        settingsBtn:      document.getElementById('settingsBtn'),
+        settingsModal:    document.getElementById('settingsModal'),
+        closeSettings:    document.getElementById('closeSettings'),
+        apiProvider:      document.getElementById('apiProvider'),
+        apiKey:           document.getElementById('apiKey'),
+        saveSettings:     document.getElementById('saveSettings'),
+        leadsDrop:        document.getElementById('leadsDrop'),
+        leadsFile:        document.getElementById('leadsFile'),
+        leadsPreview:     document.getElementById('leadsPreview'),
+        leadsFileName:    document.getElementById('leadsFileName'),
+        removeLeads:      document.getElementById('removeLeads'),
+        templateDrop:     document.getElementById('templateDrop'),
+        templateFile:     document.getElementById('templateFile'),
+        templatePreview:  document.getElementById('templatePreview'),
+        templateFileName: document.getElementById('templateFileName'),
+        removeTemplate:   document.getElementById('removeTemplate'),
+        emailInstructions:document.getElementById('emailInstructions'),
+        generateBtn:      document.getElementById('generateBtn'),
+        outputContainer:  document.getElementById('outputContainer'),
+        emptyState:       document.getElementById('emptyState'),
+        loader:           document.getElementById('loader'),
+        resultsList:      document.getElementById('resultsList'),
+        downloadPdfBtn:   document.getElementById('downloadPdfBtn')
+    };
+
+    // ═══════════════════════════════════════════════
+    //  Persistence — localStorage
+    // ═══════════════════════════════════════════════
+    const STORAGE_KEY = 'lg_app_state';
+
+    function debounce(fn, ms) {
+        let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+    }
+
+    function saveAppState() {
+        const payload = {
+            instanceCounter,
+            activeInstanceId,
+            instances: instances.map(inst => ({
+                id:                inst.id,
+                name:              inst.name,
+                leads:             { ...inst.leads },
+                template:          { ...inst.template },
+                emailInstructions: inst.emailInstructions,
+                generatedEmails:   inst.generatedEmails
+            }))
+        };
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {
+            // Quota exceeded — retry without binary dataURLs
+            try {
+                payload.instances.forEach(i => { i.leads.dataURL = null; i.template.dataURL = null; });
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e2) { console.warn('State could not be persisted:', e2); }
+        }
+    }
+
+    function loadAppState() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return null;
+            const data = JSON.parse(raw);
+            if (!Array.isArray(data.instances) || !data.instances.length) return null;
+            instanceCounter = data.instanceCounter || 0;
+            instances.length = 0;
+            data.instances.forEach(i => instances.push(i));
+            return data.activeInstanceId || data.instances[0].id;
+        } catch (e) { return null; }
+    }
+
+    const debouncedSave = debounce(saveAppState, 600);
+
+    // ═══════════════════════════════════════════════
+    //  Settings
+    // ═══════════════════════════════════════════════
+    function init() {
+        const savedProvider = localStorage.getItem('leadforge_provider');
+        const savedKey      = localStorage.getItem('leadforge_apikey');
+        const savedAppsScript = localStorage.getItem('lg_apps_script_url');
+        const savedOutlook    = localStorage.getItem('leadforge_outlook_clientid');
+        if (savedProvider)    els.apiProvider.value = savedProvider;
+        if (savedKey)         els.apiKey.value = savedKey;
+        if (savedAppsScript)  document.getElementById('appsScriptUrl').value = savedAppsScript;
+        if (savedOutlook)     document.getElementById('outlookClientId').value = savedOutlook;
+        const savedMaps    = localStorage.getItem('lg_maps_key');
+        const savedHunter  = localStorage.getItem('lg_hunter_key');
+        const savedTwilio  = localStorage.getItem('lg_twilio_fn_url');
+        if (savedMaps)    document.getElementById('googleMapsKey').value = savedMaps;
+        if (savedHunter)  document.getElementById('hunterKey').value = savedHunter;
+        if (savedTwilio)  document.getElementById('twilioFnUrl').value = savedTwilio;
+
+        // Restore sessions or create the first one
+        const restoredId = loadAppState();
+        if (restoredId) {
+            switchToInstance(restoredId);
+        } else {
+            switchToInstance(createNewInstance().id);
+        }
+
+        if (!savedKey) openSettings();
+    }
+
+    let settingsOpener = null;
+
+    function openSettings() {
+        settingsOpener = document.activeElement;
+        els.settingsModal.classList.add('active');
+        const firstFocusable = els.settingsModal.querySelector('button, input, select, textarea, [tabindex]:not([tabindex="-1"])');
+        if (firstFocusable) firstFocusable.focus();
+    }
+
+    function closeSettings() {
+        els.settingsModal.classList.remove('active');
+        if (settingsOpener) { settingsOpener.focus(); settingsOpener = null; }
+    }
+
+    els.settingsModal.addEventListener('keydown', e => {
+        if (e.key === 'Escape') { closeSettings(); return; }
+        if (e.key !== 'Tab') return;
+        const focusable = [...els.settingsModal.querySelectorAll('button, input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled);
+        if (!focusable.length) return;
+        const first = focusable[0], last = focusable[focusable.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    });
+
+    els.settingsBtn.addEventListener('click', openSettings);
+    els.closeSettings.addEventListener('click', closeSettings);
+
+    els.saveSettings.addEventListener('click', () => {
+        const key = els.apiKey.value.trim();
+        if (!key) { alert('Please enter an API Key.'); return; }
+        localStorage.setItem('leadforge_provider', els.apiProvider.value);
+        localStorage.setItem('leadforge_apikey', key);
+        const as = document.getElementById('appsScriptUrl').value.trim();
+        const oc = document.getElementById('outlookClientId').value.trim();
+        if (as) localStorage.setItem('lg_apps_script_url', as); else localStorage.removeItem('lg_apps_script_url');
+        if (oc) localStorage.setItem('leadforge_outlook_clientid', oc); else localStorage.removeItem('leadforge_outlook_clientid');
+        const mk = document.getElementById('googleMapsKey').value.trim();
+        const hk = document.getElementById('hunterKey').value.trim();
+        if (mk) localStorage.setItem('lg_maps_key', mk); else localStorage.removeItem('lg_maps_key');
+        if (hk) localStorage.setItem('lg_hunter_key', hk); else localStorage.removeItem('lg_hunter_key');
+        const tfn = document.getElementById('twilioFnUrl').value.trim();
+        if (tfn) localStorage.setItem('lg_twilio_fn_url', tfn); else localStorage.removeItem('lg_twilio_fn_url');
+        closeSettings();
+        alert('Settings saved.');
+    });
+
+    // Auto-save instructions to active instance
+    els.emailInstructions.addEventListener('input', () => {
+        const inst = getActiveInstance();
+        if (inst) inst.emailInstructions = els.emailInstructions.value;
+        debouncedSave();
+    });
+
+    // ═══════════════════════════════════════════════
+    //  File Handling
+    // ═══════════════════════════════════════════════
+    function setupFileDrop(dropEl, inputEl, previewEl, nameEl, removeBtn, prefix) {
+        dropEl.addEventListener('dragover', e => { e.preventDefault(); dropEl.classList.add('dragover'); });
+        dropEl.addEventListener('dragleave', () => dropEl.classList.remove('dragover'));
+        dropEl.addEventListener('drop', e => {
+            e.preventDefault(); dropEl.classList.remove('dragover');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0], dropEl, previewEl, nameEl, prefix);
+        });
+        inputEl.addEventListener('change', e => {
+            if (e.target.files.length) handleFile(e.target.files[0], dropEl, previewEl, nameEl, prefix);
+        });
+        removeBtn.addEventListener('click', () => {
+            dropEl.classList.remove('hidden');
+            previewEl.classList.add('hidden');
+            inputEl.value = '';
+            state[`${prefix}DataURL`] = null;
+            state[`${prefix}MimeType`] = null;
+            state[`${prefix}ExtractedText`] = null;
+            const inst = getActiveInstance();
+            if (inst) { inst[prefix].dataURL = null; inst[prefix].mimeType = null; inst[prefix].extractedText = null; inst[prefix].fileName = null; }
+            saveAppState();
+        });
+    }
+
+    setupFileDrop(els.leadsDrop, els.leadsFile, els.leadsPreview, els.leadsFileName, els.removeLeads, 'leads');
+    setupFileDrop(els.templateDrop, els.templateFile, els.templatePreview, els.templateFileName, els.removeTemplate, 'template');
+
+    function handleFile(file, dropEl, previewEl, nameEl, prefix) {
+        if (!file.type.match('image.*') && file.type !== 'application/pdf') {
+            alert('Please upload an image or PDF file.'); return;
+        }
+        nameEl.textContent = file.name;
+        dropEl.classList.add('hidden');
+        previewEl.classList.remove('hidden');
+        state[`${prefix}MimeType`] = file.type;
+
+        const inst = getActiveInstance();
+        if (inst) { inst[prefix].mimeType = file.type; inst[prefix].fileName = file.name; }
+
+        const reader = new FileReader();
+        reader.onload = async e => {
+            const dataUrl = e.target.result;
+            state[`${prefix}DataURL`] = dataUrl;
+            if (inst) inst[prefix].dataURL = dataUrl;
+
+            if (file.type === 'application/pdf') {
+                try {
+                    const pdf = await pdfjsLib.getDocument(dataUrl).promise;
+                    let text = '';
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const content = await page.getTextContent();
+                        text += content.items.map(x => x.str).join(' ') + '\n';
+                    }
+                    state[`${prefix}ExtractedText`] = text;
+                    if (inst) inst[prefix].extractedText = text;
+                } catch (err) { console.error('PDF extraction failed:', err); }
+            }
+            saveAppState();
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // ═══════════════════════════════════════════════
+    //  Generate
+    // ═══════════════════════════════════════════════
+    els.generateBtn.addEventListener('click', async () => {
+        const apiKey   = localStorage.getItem('leadforge_apikey');
+        const provider = localStorage.getItem('leadforge_provider') || 'openai';
+
+        if (!apiKey)                                        { alert('Please configure your API key in Settings first.'); els.settingsModal.classList.add('active'); return; }
+        if (!state.leadsDataURL && !state.leadsExtractedText) { alert('Please upload leads data or generate leads first.'); return; }
+
+        els.emptyState.classList.add('hidden');
+        els.resultsList.innerHTML = '';
+        els.loader.style.display = 'flex';
+        els.downloadPdfBtn.classList.add('hidden');
+        els.generateBtn.disabled = true;
+
+        try {
+            let raw = '';
+            if      (provider === 'gemini')    raw = await callGemini(apiKey);
+            else if (provider === 'openai')    raw = await callOpenAI(apiKey);
+            else if (provider === 'anthropic') raw = await callAnthropic(apiKey);
+            renderResults(raw);
+        } catch (err) {
+            console.error(err);
+            alert(`Error: ${err.message}`);
+            els.emptyState.classList.remove('hidden');
+        } finally {
+            els.loader.style.display = 'none';
+            els.generateBtn.disabled = false;
+        }
+    });
+
+    /**
+     * Expected AI output — JSON array, each element:
+     * {
+     *   businessName:   string  — display name of the lead
+     *   recipientEmail: string  — email address, or "" if not found
+     *   recipientPhone: string  — phone number, or "" if not found (used for SMS)
+     *   emailSubject:   string
+     *   emailBody:      string
+     *   smsMessage:     string  — max 160 chars, or ""
+     * }
+     * Consumers: extractEmailsFromAIResponse() parses it (handles markdown fences,
+     * trailing commas, smart quotes, per-object recovery). renderEmailCards() renders
+     * it. executeSmsNow() and executeEmailSend() send from it. PDF export reads it.
+     * Any change to this schema must be reflected in all four consumers.
+     */
+    function getSystemPrompt() {
+        return `You are a professional business communication writer. You will be given a list of business contacts and writing instructions. For each contact, write a personalized, genuine email suited to their business context. Return ONLY a raw JSON array with no markdown fences, where each element has exactly these keys: businessName (string), recipientEmail (string — copy from the contact data, or empty string if absent), recipientPhone (string — copy from the contact data, or empty string if absent), emailSubject (string), emailBody (string), smsMessage (string — a concise version of the email's main point, under 160 characters, or empty string). Do not include any text outside the JSON array.`;
+    }
+    function getUserPrompt() {
+        return `Writing instructions:\n${els.emailInstructions.value || 'Write a concise, professional email that clearly explains the value being offered and invites a response.'}\n\nBusiness contacts data is attached. Write one email per contact.`;
+    }
+    function getBase64(dataUrl) { return dataUrl.split(',')[1]; }
+
+    async function callGemini(apiKey) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+        const parts = [{ text: getSystemPrompt() + '\n\n' + getUserPrompt() }];
+        // Leads
+        if (state.leadsExtractedText) {
+            parts.push({ text: 'Leads Data:\n' + state.leadsExtractedText });
+        } else if (state.leadsDataURL) {
+            parts.push({ inline_data: { mime_type: state.leadsMimeType, data: getBase64(state.leadsDataURL) } });
+        }
+        // Template
+        if (state.templateExtractedText) {
+            parts.push({ text: 'Email Template:\n' + state.templateExtractedText });
+        } else if (state.templateDataURL) {
+            parts.push({ inline_data: { mime_type: state.templateMimeType, data: getBase64(state.templateDataURL) } });
+        }
+        const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }] }) });
+        if (!res.ok) throw new Error(`Gemini API Error: ${res.status}`);
+        const data = await res.json();
+        return data.candidates[0].content.parts[0].text;
+    }
+
+    async function callOpenAI(apiKey) {
+        const messages = [
+            { role: 'system', content: getSystemPrompt() },
+            { role: 'user',   content: [{ type: 'text', text: getUserPrompt() }] }
+        ];
+        // Leads — text takes priority (covers PDF extraction + generated leads)
+        if (state.leadsExtractedText) {
+            messages[1].content.push({ type: 'text', text: 'Leads Data:\n' + state.leadsExtractedText });
+        } else if (state.leadsDataURL && state.leadsMimeType && state.leadsMimeType.startsWith('image/')) {
+            messages[1].content.push({ type: 'image_url', image_url: { url: state.leadsDataURL } });
+        }
+        // Template
+        if (state.templateExtractedText) {
+            messages[1].content.push({ type: 'text', text: 'Email Template:\n' + state.templateExtractedText });
+        } else if (state.templateDataURL && state.templateMimeType && state.templateMimeType.startsWith('image/')) {
+            messages[1].content.push({ type: 'image_url', image_url: { url: state.templateDataURL } });
+        }
+        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${apiKey}` },
+            body: JSON.stringify({ model: 'gpt-4o', messages, max_tokens: 4000 })
+        });
+        if (!res.ok) throw new Error(`OpenAI API Error: ${res.status}`);
+        const data = await res.json();
+        return data.choices[0].message.content;
+    }
+
+    async function callAnthropic(apiKey) {
+        throw new Error('Anthropic API blocks direct browser requests (CORS). Use OpenAI or set up a proxy.');
+    }
+
+    // ═══════════════════════════════════════════════
+    //  Rendering
+    // ═══════════════════════════════════════════════
+    function extractEmailsFromAIResponse(raw) {
+        let cleaned = raw.replace(/^```json\s*/i,'').replace(/^```\s*/i,'').replace(/```\s*$/i,'').trim();
+        const arrayMatch = cleaned.match(/\[[\s\S]*\]/);
+        if (arrayMatch) cleaned = arrayMatch[0];
+
+        function repair(s) {
+            return s
+                .replace(/,\s*([}\]])/g, '$1')
+                .replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
+                .replace(/"([^"\\]*(\\.[^"\\]*)*)"/g, m => m.replace(/\n/g,'\\n').replace(/\r/g,''))
+                .replace(/([^\\])\\([^"\\/bfnrtu])/g, '$1\\\\$2');
+        }
+
+        try { return JSON.parse(cleaned); } catch (_) {}
+        try { return JSON.parse(repair(cleaned)); } catch (_) {}
+
+        const objs = [...cleaned.matchAll(/\{[\s\S]*?\}(?=\s*[,\]]|\s*$)/g)];
+        if (objs.length) {
+            const recovered = [];
+            for (const m of objs) { try { recovered.push(JSON.parse(repair(m[0]))); } catch (_) {} }
+            if (recovered.length) return recovered;
+        }
+        if (cleaned.trimStart().startsWith('{')) { try { return [JSON.parse(repair(cleaned))]; } catch (_) {} }
+        throw new Error('Could not parse AI response as JSON.');
+    }
+
+    function renderEmailCards(emails) {
+        els.resultsList.innerHTML = '';
+        emails.forEach((item, index) => {
+            const card = document.createElement('div');
+            card.className = 'email-card';
+            card.id = `email-card-${index}`;
+            card.innerHTML = `
+                <div class="card-badges">
+                    <span class="status-badge" id="badge-sms-${index}"></span>
+                    <span class="status-badge" id="badge-email-${index}"></span>
+                </div>
+                <h4>Target: ${escapeHtml(item.businessName || 'Lead ' + (index + 1))}</h4>
+                <div class="email-recipient-line">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,12 2,6"/></svg>
+                    ${item.recipientEmail ? escapeHtml(item.recipientEmail) : '<em>No email found</em>'}
+                </div>
+                ${item.recipientPhone ? `<div class="lead-phone-line">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.38 2 2 0 0 1 3.6 1.21h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.96a16 16 0 0 0 6.29 6.29l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                    ${escapeHtml(item.recipientPhone)}
+                </div>` : ''}
+                <div style="font-weight:500;margin-bottom:0.5rem;color:var(--text-main);">Subject: ${escapeHtml(item.emailSubject)}</div>
+                <div class="email-content">${escapeHtml(item.emailBody)}</div>
+                ${item.smsMessage ? `<div style="margin-top:0.75rem;padding:0.6rem 0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.8rem;color:var(--text-muted);border-left:3px solid var(--border);"><strong style="color:var(--text-main);">SMS:</strong> ${escapeHtml(item.smsMessage)}</div>` : ''}
+            `;
+            els.resultsList.appendChild(card);
+        });
+    }
+
+    function renderResults(jsonString) {
+        let emails;
+        try {
+            emails = extractEmailsFromAIResponse(jsonString);
+        } catch (e) {
+            console.error('Parse failed:', e.message, '\nRaw:', jsonString);
+            els.resultsList.innerHTML = `
+                <div style="border:1px solid var(--danger);border-radius:0.5rem;padding:1rem;">
+                    <p style="color:var(--danger);font-weight:600;margin-bottom:0.5rem;">⚠ Could not parse AI output</p>
+                    <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:0.75rem;">The AI did not return valid JSON. Try regenerating, or check that your leads file contains structured data with email addresses.</p>
+                    <details>
+                        <summary style="font-size:0.8rem;cursor:pointer;color:var(--text-muted);">Show raw response</summary>
+                        <pre style="white-space:pre-wrap;font-size:0.75rem;margin-top:0.5rem;padding:0.75rem;background:var(--surface-hover);border-radius:0.25rem;overflow-x:auto;">${escapeHtml(jsonString)}</pre>
+                    </details>
+                </div>`;
+            return;
+        }
+
+        emails = emails.map(item => ({
+            businessName:   item.businessName   || item.business_name  || item.name    || item.company || '',
+            recipientEmail: item.recipientEmail || item.recipient_email || item.email  || item.to      || '',
+            recipientPhone: item.recipientPhone || item.recipient_phone || item.phone  || item.Phone   || '',
+            emailSubject:   item.emailSubject   || item.email_subject   || item.subject|| item.Subject || '',
+            emailBody:      item.emailBody      || item.email_body      || item.body   || item.Body    || '',
+            smsMessage:     item.smsMessage     || item.sms_message     || item.sms    || ''
+        }));
+
+        state.generatedEmails = emails;
+        const inst = getActiveInstance();
+        if (inst) inst.generatedEmails = [...emails];
+        saveAppState();
+
+        if (!emails.length) { els.resultsList.innerHTML = '<p>No emails generated. Please check your inputs.</p>'; return; }
+
+        renderEmailCards(emails);
+        els.downloadPdfBtn.classList.remove('hidden');
+        document.getElementById('executeSection').style.display = 'block';
+        updateExecuteProviderOptions();
+    }
+
+    // ═══════════════════════════════════════════════
+    //  PDF Download
+    // ═══════════════════════════════════════════════
+    els.downloadPdfBtn.addEventListener('click', () => {
+        if (!state.generatedEmails.length) return;
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        let y = 20;
+        const margin = 20, pw = doc.internal.pageSize.width, ph = doc.internal.pageSize.height, cw = pw - margin * 2;
+        const ensureSpace = n => { if (y + n > ph - 15) { doc.addPage(); y = 20; } };
+
+        doc.setFont('helvetica','bold'); doc.setFontSize(18);
+        doc.text('Generated Outreach Emails', margin, y); y += 5;
+        doc.setDrawColor(180); doc.setLineWidth(0.4); doc.line(margin, y, pw - margin, y); y += 10;
+
+        state.generatedEmails.forEach((email, i) => {
+            ensureSpace(12);
+            doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(0);
+            doc.text(`${i + 1}.  ${email.businessName || 'Lead ' + (i + 1)}`, margin, y); y += 7;
+
+            ensureSpace(7);
+            doc.setFont('helvetica','italic'); doc.setFontSize(9); doc.setTextColor(100);
+            doc.text(`To: ${email.recipientEmail || 'No email address found'}`, margin + 3, y); y += 6;
+
+            ensureSpace(7);
+            doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(0);
+            const sl = doc.splitTextToSize(`Subject: ${email.emailSubject}`, cw - 3);
+            ensureSpace(sl.length * 5 + 2); doc.text(sl, margin + 3, y); y += sl.length * 5 + 4;
+
+            doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(60);
+            const bl = doc.splitTextToSize(email.emailBody, cw - 3);
+            bl.forEach(line => { ensureSpace(5); doc.text(line, margin + 3, y); y += 5; });
+
+            y += 4; ensureSpace(8);
+            doc.setDrawColor(210); doc.setLineWidth(0.3); doc.line(margin, y, pw - margin, y); y += 10;
+        });
+
+        doc.save('Emails.pdf');
+    });
+
+    // ═══════════════════════════════════════════════
+    //  Execute (Send) Emails
+    // ═══════════════════════════════════════════════
+    function updateExecuteProviderOptions() {
+        const as = localStorage.getItem('lg_apps_script_url');
+        const oc = localStorage.getItem('leadforge_outlook_clientid');
+        const sel = document.getElementById('executeProvider');
+        sel.innerHTML = '';
+        if (as) sel.innerHTML += '<option value="gmail">Send via Gmail (Apps Script)</option>';
+        if (oc) sel.innerHTML += '<option value="outlook">Send via Outlook</option>';
+        if (!as && !oc) {
+            sel.innerHTML = '<option value="">No provider configured</option>';
+            document.getElementById('sendEmailNowBtn').disabled = true;
+        } else {
+            document.getElementById('sendEmailNowBtn').disabled = false;
+        }
+    }
+
+    async function callAppsScript(payload) {
+        const url = localStorage.getItem('lg_apps_script_url');
+        if (!url) throw new Error('No Apps Script URL configured. Add it in Settings.');
+        // Use GET with a ?data= param — Apps Script redirects cross-origin POST→GET,
+        // so sending as GET from the start is the reliable approach.
+        const qs = new URLSearchParams({ data: JSON.stringify(payload) }).toString();
+        const res = await fetch(`${url}?${qs}`);
+        const text = await res.text();
+        let data;
+        try { data = JSON.parse(text); } catch (_) {
+            throw new Error('Apps Script returned an unexpected response. Make sure you ran authorize() in the editor and redeployed.');
+        }
+        if (data.error) throw new Error(data.error);
+        return data;
+    }
+
+    async function sendViaAppsScript(to, subject, body) {
+        await callAppsScript({ action: 'send', emails: [{ to, subject, body }] });
+    }
+
+    function getOutlookToken() {
+        return new Promise(async (resolve, reject) => {
+            const clientId = localStorage.getItem('leadforge_outlook_clientid');
+            if (!clientId) return reject(new Error('No Outlook Client ID configured.'));
+            if (typeof msal === 'undefined') return reject(new Error('MSAL library not loaded.'));
+            const app = new msal.PublicClientApplication({ auth: { clientId, authority: 'https://login.microsoftonline.com/common' }, cache: { cacheLocation: 'sessionStorage' } });
+            await app.initialize();
+            try {
+                const resp = await app.loginPopup({ scopes: ['https://graph.microsoft.com/Mail.Send', 'openid'] });
+                const tok  = await app.acquireTokenSilent({ scopes: ['https://graph.microsoft.com/Mail.Send'], account: resp.account });
+                resolve(tok.accessToken);
+            } catch(e) { reject(e); }
+        });
+    }
+
+    async function sendViaOutlook(token, to, subject, body) {
+        const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: { subject, body: { contentType: 'Text', content: body }, toRecipients: [{ emailAddress: { address: to } }] }, saveToSentItems: true })
+        });
+        if (!res.ok) { const e = await res.json(); throw new Error(e.error?.message || res.status); }
+    }
+
+    function setCardStatus(index, type, status, text) {
+        const card  = document.getElementById(`email-card-${index}`);
+        const badge = document.getElementById(`badge-${type}-${index}`);
+        if (!card || !badge) return;
+        card.dataset[type + 'Status'] = status;
+        const emailS = card.dataset.emailStatus || '';
+        const smsS   = card.dataset.smsStatus   || '';
+        const combined = emailS === 'failed' || smsS === 'failed' ? 'failed'
+                       : emailS === 'sent'   || smsS === 'sent'   ? 'sent'
+                       : emailS === 'sending'|| smsS === 'sending' ? 'sending'
+                       : '';
+        card.className    = `email-card${combined ? ' email-' + combined : ''}`;
+        badge.className   = `status-badge ${status}`;
+        badge.textContent = text;
+    }
+
+    async function executeEmailSend() {
+        const emails   = state.generatedEmails;
+        const provider = document.getElementById('executeProvider').value;
+        const progress = document.getElementById('emailProgress');
+        const nowBtn   = document.getElementById('sendEmailNowBtn');
+        const schBtn   = document.getElementById('scheduleEmailBtn');
+
+        if (!emails.length)  { alert('No emails generated yet.'); return; }
+        if (!provider)       { alert('Please configure a Gmail or Outlook Client ID in Settings.'); return; }
+        if (emails.every(e => !e.recipientEmail)) { alert('No recipient email addresses found in the lead data.'); return; }
+
+        nowBtn.disabled = schBtn.disabled = true;
+        progress.style.display = 'block';
+
+        let token;
+        if (provider === 'outlook') {
+            progress.textContent = 'Authenticating…';
+            try {
+                token = await getOutlookToken();
+            } catch(e) {
+                progress.style.display = 'none'; nowBtn.disabled = schBtn.disabled = false;
+                alert(`Authentication failed: ${e.message}`); return;
+            }
+        }
+
+        let sent = 0, failed = 0;
+        for (let i = 0; i < emails.length; i++) {
+            const em = emails[i];
+            if (!em.recipientEmail) { setCardStatus(i, 'email', 'failed', '⚠ No email'); failed++; continue; }
+            setCardStatus(i, 'email', 'sending', '⏳ Sending…');
+            progress.textContent = `Sending ${i + 1} of ${emails.length}…`;
+            try {
+                if (provider === 'gmail') await sendViaAppsScript(em.recipientEmail, em.emailSubject, em.emailBody);
+                else                       await sendViaOutlook(token, em.recipientEmail, em.emailSubject, em.emailBody);
+                setCardStatus(i, 'email', 'sent', '✓ Email Sent'); sent++;
+            } catch(e) {
+                setCardStatus(i, 'email', 'failed', '✗ Email Failed'); failed++;
+                console.error(`Email ${i} failed:`, e);
+            }
+            await new Promise(r => setTimeout(r, 400));
+        }
+
+        progress.textContent = `Done — ${sent} sent, ${failed} failed.`;
+        nowBtn.disabled = schBtn.disabled = false;
+    }
+
+    document.getElementById('sendEmailNowBtn').addEventListener('click', executeEmailSend);
+
+    // Email schedule toggle
+    document.getElementById('scheduleEmailBtn').addEventListener('click', () => {
+        const row = document.getElementById('emailScheduleRow');
+        row.classList.toggle('hidden');
+        if (!row.classList.contains('hidden')) {
+            const dt = document.getElementById('emailScheduleTime');
+            if (!dt.value) {
+                const d = new Date(Date.now() + 60 * 60 * 1000);
+                dt.value = d.toISOString().slice(0, 16);
+            }
+            const provider = document.getElementById('executeProvider').value;
+            const warning = row.querySelector('.schedule-warning');
+            if (warning) {
+                if (provider === 'gmail') {
+                    warning.textContent = '✓ Google sends even if this tab closes';
+                    warning.style.background = '#d1fae5';
+                    warning.style.color = '#065f46';
+                } else {
+                    warning.textContent = '⚠ Tab must stay open';
+                    warning.style.background = '#fef3c7';
+                    warning.style.color = '#92400e';
+                }
+            }
+        }
+    });
+
+    document.getElementById('confirmEmailScheduleBtn').addEventListener('click', async () => {
+        const dt  = document.getElementById('emailScheduleTime').value;
+        if (!dt) { alert('Please select a date and time.'); return; }
+        const ms  = new Date(dt).getTime() - Date.now();
+        if (ms < 60000) { alert('Please schedule at least 1 minute in the future.'); return; }
+        document.getElementById('emailScheduleRow').classList.add('hidden');
+        const progress = document.getElementById('emailProgress');
+        progress.style.display = 'block';
+        const provider = document.getElementById('executeProvider').value;
+
+        if (provider === 'gmail') {
+            if (!localStorage.getItem('lg_apps_script_url')) { alert('Apps Script URL not configured in Settings.'); return; }
+            const toSend = state.generatedEmails
+                .filter(e => e.recipientEmail)
+                .map(e => ({ to: e.recipientEmail, subject: e.emailSubject, body: e.emailBody }));
+            if (!toSend.length) { alert('No recipient email addresses found.'); return; }
+            progress.textContent = 'Scheduling via Apps Script…';
+            try {
+                const sendAt = new Date(dt).toISOString();
+                // Schedule one email at a time to keep the URL short
+                for (const em of toSend) {
+                    await callAppsScript({ action: 'schedule', emails: [em], sendAt });
+                }
+                progress.textContent = `✓ Scheduled for ${new Date(dt).toLocaleString()} — Google will send even if this tab is closed.`;
+            } catch(e) {
+                progress.style.display = 'none';
+                alert(`Scheduling failed: ${e.message}`);
+            }
+        } else {
+            progress.textContent = `Scheduled for ${new Date(dt).toLocaleString()} — keep this tab open.`;
+            setTimeout(executeEmailSend, ms);
+        }
+    });
+
+    // ═══════════════════════════════════════════════
+    //  Lead Generator
+    // ═══════════════════════════════════════════════
+
+    // Stored lead objects for the active search run
+    let currentLeads = [];
+
+    // Toggle panel open/close
+    document.getElementById('generateLeadsToggle').addEventListener('click', () => {
+        const panel = document.getElementById('leadsGenPanel');
+        const btn   = document.getElementById('generateLeadsToggle');
+        const isHidden = panel.classList.contains('hidden');
+        panel.classList.toggle('hidden', !isHidden);
+        btn.classList.toggle('active', isHidden);
+    });
+
+    // Find Leads button
+    document.getElementById('findLeadsBtn').addEventListener('click', findLeads);
+
+    async function findLeads() {
+        const mapsKey   = localStorage.getItem('lg_maps_key');
+        const hunterKey = localStorage.getItem('lg_hunter_key');
+        const keyword   = document.getElementById('leadsKeyword').value.trim();
+        const location  = document.getElementById('leadsLocation').value.trim();
+        const maxCount  = parseInt(document.getElementById('leadsMaxCount').value);
+
+        if (!mapsKey) {
+            alert('Add your Google Maps API key in Settings to use lead generation.');
+            els.settingsModal.classList.add('active');
+            return;
+        }
+        if (!keyword || !location) { alert('Please enter both a keyword and a location.'); return; }
+
+        setLeadsProgress(true, 'Searching Google Places…');
+        document.getElementById('leadsResults').classList.add('hidden');
+        document.getElementById('findLeadsBtn').disabled = true;
+        currentLeads = [];
+
+        let places;
+        try {
+            places = await searchPlaces(`${keyword} in ${location}`, maxCount, mapsKey);
+        } catch (err) {
+            setLeadsProgress(false);
+            document.getElementById('findLeadsBtn').disabled = false;
+            alert(`Google Places error: ${err.message}`);
+            return;
+        }
+
+        if (!places.length) {
+            setLeadsProgress(false);
+            document.getElementById('findLeadsBtn').disabled = false;
+            alert('No results found. Try a different keyword or location.');
+            return;
+        }
+
+        // Build lead objects and enrich with Hunter.io
+        currentLeads = places.map(p => ({
+            name:     p.displayName?.text || 'Unknown',
+            website:  p.websiteUri || '',
+            address:  p.formattedAddress || '',
+            phone:    p.nationalPhoneNumber || '',
+            email:    '',
+            emailStatus: hunterKey ? 'pending' : 'skipped',
+            selected: true
+        }));
+
+        renderLeadRows(); // show immediately with pending state
+        document.getElementById('leadsResults').classList.remove('hidden');
+        document.getElementById('findLeadsBtn').disabled = false;
+
+        if (!hunterKey) {
+            setLeadsProgress(false);
+            updateLeadsCount();
+            return;
+        }
+
+        // Enrich emails one-by-one, updating each row live
+        for (let i = 0; i < currentLeads.length; i++) {
+            const lead = currentLeads[i];
+            const domain = extractDomain(lead.website);
+            setLeadsProgress(true, `Finding emails… (${i + 1} of ${currentLeads.length})`);
+            if (domain) {
+                try {
+                    const emails = await hunterDomainSearch(domain, hunterKey);
+                    lead.email = emails[0]?.value || '';
+                    lead.emailStatus = lead.email ? 'found' : 'missing';
+                } catch (_) {
+                    lead.emailStatus = 'missing';
+                }
+            } else {
+                lead.emailStatus = 'missing';
+            }
+            updateLeadRow(i);
+        }
+
+        setLeadsProgress(false);
+        updateLeadsCount();
+    }
+
+    async function searchPlaces(query, maxCount, apiKey) {
+        const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-Goog-Api-Key': apiKey,
+                'X-Goog-FieldMask': 'places.displayName,places.websiteUri,places.formattedAddress,places.nationalPhoneNumber'
+            },
+            body: JSON.stringify({ textQuery: query, maxResultCount: maxCount })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error?.message || `HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        return data.places || [];
+    }
+
+    async function hunterDomainSearch(domain, apiKey) {
+        const res = await fetch(`https://api.hunter.io/v2/domain-search?domain=${encodeURIComponent(domain)}&api_key=${encodeURIComponent(apiKey)}&limit=1`);
+        if (!res.ok) throw new Error(`Hunter ${res.status}`);
+        const data = await res.json();
+        return data.data?.emails || [];
+    }
+
+    function extractDomain(url) {
+        if (!url) return null;
+        try { return new URL(url).hostname.replace(/^www\./, ''); }
+        catch { return null; }
+    }
+
+    function setLeadsProgress(visible, text = '') {
+        const el = document.getElementById('leadsGenProgress');
+        el.classList.toggle('hidden', !visible);
+        if (text) document.getElementById('leadsGenProgressText').textContent = text;
+    }
+
+    function renderLeadRows() {
+        const list = document.getElementById('leadsList');
+        list.innerHTML = '';
+        currentLeads.forEach((lead, i) => {
+            list.appendChild(buildLeadRow(lead, i));
+        });
+        updateLeadsCount();
+    }
+
+    function buildLeadRow(lead, i) {
+        const row = document.createElement('div');
+        row.className = 'lead-row' + (lead.selected ? ' checked' : '');
+        row.id = `lead-row-${i}`;
+
+        let emailHtml;
+        if (lead.emailStatus === 'pending') {
+            emailHtml = `<span class="lead-email-loading">✉ finding…</span>`;
+        } else if (lead.emailStatus === 'found') {
+            emailHtml = `<span class="lead-email-found">✉ ${escapeHtml(lead.email)}</span>`;
+        } else if (lead.emailStatus === 'skipped') {
+            emailHtml = `<span class="lead-email-missing">✉ (no Hunter.io key)</span>`;
+        } else {
+            emailHtml = `<span class="lead-email-missing">✉ not found</span>`;
+        }
+
+        row.innerHTML = `
+            <input type="checkbox" ${lead.selected ? 'checked' : ''}>
+            <div class="lead-row-body">
+                <div class="lead-row-name">${escapeHtml(lead.name)}</div>
+                <div class="lead-row-meta">
+                    ${emailHtml}
+                    ${lead.address ? `<span>📍 ${escapeHtml(lead.address)}</span>` : ''}
+                    ${lead.website ? `<span>🌐 ${escapeHtml(extractDomain(lead.website) || lead.website)}</span>` : ''}
+                </div>
+            </div>
+        `;
+
+        const cb = row.querySelector('input[type="checkbox"]');
+        row.addEventListener('click', e => {
+            if (e.target === cb) return;
+            cb.checked = !cb.checked;
+            lead.selected = cb.checked;
+            row.classList.toggle('checked', lead.selected);
+            updateLeadsCount();
+            syncSelectAll();
+        });
+        cb.addEventListener('change', () => {
+            lead.selected = cb.checked;
+            row.classList.toggle('checked', lead.selected);
+            updateLeadsCount();
+            syncSelectAll();
+        });
+
+        return row;
+    }
+
+    function updateLeadRow(i) {
+        const lead = currentLeads[i];
+        const existing = document.getElementById(`lead-row-${i}`);
+        if (existing) existing.replaceWith(buildLeadRow(lead, i));
+    }
+
+    function updateLeadsCount() {
+        const sel = currentLeads.filter(l => l.selected).length;
+        document.getElementById('leadsResultsCount').textContent = `${sel} of ${currentLeads.length} selected`;
+        document.getElementById('useLeadsBtn').disabled = sel === 0;
+    }
+
+    function syncSelectAll() {
+        const all = currentLeads.every(l => l.selected);
+        document.getElementById('selectAllCheck').checked = all;
+    }
+
+    // Select-all checkbox
+    document.getElementById('selectAllLeads').addEventListener('click', e => {
+        e.preventDefault();
+        const cb  = document.getElementById('selectAllCheck');
+        const all = currentLeads.every(l => l.selected);
+        cb.checked = !all;
+        currentLeads.forEach((lead, i) => {
+            lead.selected = !all;
+            const row = document.getElementById(`lead-row-${i}`);
+            if (row) {
+                row.classList.toggle('checked', lead.selected);
+                row.querySelector('input[type="checkbox"]').checked = lead.selected;
+            }
+        });
+        updateLeadsCount();
+    });
+
+    // Use Selected button
+    document.getElementById('useLeadsBtn').addEventListener('click', () => {
+        const selected = currentLeads.filter(l => l.selected);
+        if (!selected.length) return;
+
+        // Format as structured text for the AI
+        const text = selected.map((l, i) => {
+            const lines = [`Lead ${i + 1}: ${l.name}`];
+            if (l.email)   lines.push(`  Email: ${l.email}`);
+            if (l.phone)   lines.push(`  Phone: ${l.phone}`);
+            if (l.address) lines.push(`  Address: ${l.address}`);
+            if (l.website) lines.push(`  Website: ${l.website}`);
+            return lines.join('\n');
+        }).join('\n\n');
+
+        // Push into leads state (same slot as a file upload)
+        state.leadsExtractedText = text;
+        state.leadsMimeType      = 'text/plain';
+        state.leadsDataURL       = null;
+
+        const label = `Generated: ${selected.length} lead${selected.length !== 1 ? 's' : ''}`;
+        els.leadsFileName.textContent = label;
+        els.leadsDrop.classList.add('hidden');
+        els.leadsPreview.classList.remove('hidden');
+
+        // Persist to active instance
+        const inst = getActiveInstance();
+        if (inst) {
+            inst.leads = { dataURL: null, mimeType: 'text/plain', extractedText: text, fileName: label };
+        }
+
+        // Collapse the panel
+        document.getElementById('leadsGenPanel').classList.add('hidden');
+        document.getElementById('generateLeadsToggle').classList.remove('active');
+        saveAppState();
+    });
+
+    // ═══════════════════════════════════════════════
+    //  SMS — Twilio
+    // ═══════════════════════════════════════════════
+
+    function toE164(phone) {
+        const digits = (phone || '').replace(/\D/g, '');
+        if (!digits) return '';
+        if (digits.length === 10) return '+1' + digits;       // US: assume +1
+        if (digits.length > 10)   return '+' + digits;
+        return '';
+    }
+
+    async function sendViaTwilio(fnUrl, to, body) {
+        const res = await fetch(fnUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ to, body })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`);
+        return data.sid;
+    }
+
+    async function executeSmsNow() {
+        const fnUrl    = localStorage.getItem('lg_twilio_fn_url');
+        const emails   = state.generatedEmails;
+        const progress = document.getElementById('smsProgress');
+        const nowBtn   = document.getElementById('sendSmsNowBtn');
+        const schBtn   = document.getElementById('scheduleSmsBtn');
+
+        if (!fnUrl) {
+            alert('Add your Twilio Function URL in Settings to send SMS.');
+            els.settingsModal.classList.add('active');
+            return;
+        }
+        if (!emails.length) { alert('No emails/leads generated yet.'); return; }
+
+        if (emails.every(e => !e.recipientPhone)) {
+            alert('No phone numbers found in the lead data. Make sure your leads include phone numbers (e.g. use the Generate Leads feature or upload a leads file with phone numbers).');
+            return;
+        }
+
+        nowBtn.disabled = schBtn.disabled = true;
+        progress.style.display = 'block';
+
+        let sent = 0, failed = 0;
+        for (let i = 0; i < emails.length; i++) {
+            const em = emails[i];
+            if (!em.recipientPhone) {
+                setCardStatus(i, 'sms', 'failed', '⚠ No phone');
+                failed++; continue;
+            }
+            const phone = toE164(em.recipientPhone);
+            if (!phone) {
+                setCardStatus(i, 'sms', 'failed', '⚠ Bad number');
+                failed++; continue;
+            }
+            const message = em.smsMessage || em.emailBody.slice(0, 155) + '…';
+            setCardStatus(i, 'sms', 'sending', '⏳ SMS…');
+            progress.textContent = `Sending SMS ${i + 1} of ${emails.length}…`;
+            try {
+                await sendViaTwilio(fnUrl, phone, message);
+                setCardStatus(i, 'sms', 'sent', '✓ SMS Sent'); sent++;
+            } catch(e) {
+                setCardStatus(i, 'sms', 'failed', '✗ SMS Failed'); failed++;
+                console.error(`SMS ${i} failed:`, e);
+            }
+            await new Promise(r => setTimeout(r, 300));
+        }
+
+        progress.textContent = `SMS done — ${sent} sent, ${failed} failed.`;
+        nowBtn.disabled = schBtn.disabled = false;
+    }
+
+    document.getElementById('sendSmsNowBtn').addEventListener('click', executeSmsNow);
+
+    // SMS schedule toggle
+    document.getElementById('scheduleSmsBtn').addEventListener('click', () => {
+        const row = document.getElementById('smsScheduleRow');
+        row.classList.toggle('hidden');
+        if (!row.classList.contains('hidden')) {
+            const dt = document.getElementById('smsScheduleTime');
+            if (!dt.value) {
+                const d = new Date(Date.now() + 60 * 60 * 1000);
+                dt.value = d.toISOString().slice(0, 16);
+            }
+        }
+    });
+
+    document.getElementById('confirmSmsScheduleBtn').addEventListener('click', () => {
+        const dt = document.getElementById('smsScheduleTime').value;
+        if (!dt) { alert('Please select a date and time.'); return; }
+        const ms = new Date(dt).getTime() - Date.now();
+        if (ms < 60000) { alert('Please schedule at least 1 minute in the future.'); return; }
+        document.getElementById('smsScheduleRow').classList.add('hidden');
+        const progress = document.getElementById('smsProgress');
+        progress.style.display = 'block';
+        progress.textContent = `SMS scheduled for ${new Date(dt).toLocaleString()} — keep this tab open.`;
+        setTimeout(executeSmsNow, ms);
+    });
+
+    // ═══════════════════════════════════════════════
+    //  Boot
+    // ═══════════════════════════════════════════════
+    init();
+    </script>
+</body>
+</html>
