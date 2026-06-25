@@ -394,6 +394,71 @@
         .hidden { display: none !important; }
         .text-center { text-align: center; }
 
+        /* ── Sidebar footer ── */
+        .sidebar-footer {
+            flex-shrink: 0;
+            border-top: 1px solid var(--border);
+            padding: 0.6rem 0.75rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.1rem;
+        }
+        .sidebar-footer-link {
+            background: none;
+            border: none;
+            text-align: left;
+            font-family: inherit;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            padding: 0.3rem 0.4rem;
+            border-radius: 0.3rem;
+            cursor: pointer;
+            transition: color 0.12s, background 0.12s;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .sidebar-footer-link:hover { color: var(--text-main); background: var(--surface-hover); }
+
+        /* ── Policy pages ── */
+        .policy-page {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: var(--bg-color);
+            z-index: 300;
+            overflow-y: auto;
+            padding: 2rem;
+        }
+        .policy-page.active { display: block; }
+        .policy-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: none;
+            border: 1px solid var(--border);
+            border-radius: 0.4rem;
+            padding: 0.4rem 0.85rem;
+            font-size: 0.82rem;
+            font-family: inherit;
+            cursor: pointer;
+            color: var(--text-muted);
+            margin-bottom: 1.75rem;
+            transition: all 0.15s;
+        }
+        .policy-back:hover { color: var(--text-main); border-color: var(--text-muted); }
+        .policy-body {
+            max-width: 720px;
+            margin: 0 auto;
+        }
+        .policy-body h1 { font-size: 1.6rem; font-weight: 700; margin-bottom: 0.3rem; }
+        .policy-body .policy-date { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 2rem; }
+        .policy-body h2 { font-size: 1rem; font-weight: 700; margin: 1.75rem 0 0.5rem; }
+        .policy-body p  { font-size: 0.875rem; line-height: 1.75; color: #374151; margin-bottom: 0.75rem; }
+        .policy-body ul { font-size: 0.875rem; line-height: 1.9; color: #374151; margin: 0 0 0.75rem 1.25rem; }
+        .policy-body a  { color: var(--text-main); }
+        .policy-body strong { color: var(--text-main); }
+
         /* ── Lead Generator ── */
         .upload-divider {
             display: flex; align-items: center; gap: 0.75rem;
@@ -473,7 +538,7 @@
         .btn-use-leads:disabled { opacity: 0.4; cursor: not-allowed; }
         .btn-use-leads-wrap { padding-top: 0.35rem; }
 
-        /* ── SMS / dual-badge cards ── */
+        /* ── card status badge ── */
         .card-badges {
             position: absolute; top: 0.75rem; right: 0.75rem;
             display: flex; gap: 0.3rem; align-items: center;
@@ -548,6 +613,16 @@
             </button>
         </div>
         <div class="sidebar-list" id="instanceList"></div>
+        <div class="sidebar-footer">
+            <button class="sidebar-footer-link" id="privacyPolicyBtn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                Privacy Policy
+            </button>
+            <button class="sidebar-footer-link" id="termsBtn">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                Terms &amp; Conditions
+            </button>
+        </div>
     </div>
     <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
@@ -641,7 +716,7 @@
 
             <div class="form-group" style="margin-top:1rem;">
                 <label>Email Structure & Instructions (Text)</label>
-                <textarea id="emailInstructions" placeholder="e.g. Write a friendly outreach email. Mention their pain point and propose our AI solution. Keep it under 150 words..."></textarea>
+                <textarea id="emailInstructions" placeholder="e.g. Write a friendly intro email. Mention what we do, how it could help their specific type of business, and invite a short call. Keep it under 150 words."></textarea>
             </div>
 
             <div class="form-group">
@@ -720,30 +795,6 @@
             </div>
         </div>
 
-        <!-- SMS Bar -->
-        <div class="execute-bar" id="smsExecuteBar">
-            <div class="execute-bar-info">
-                <div class="execute-bar-title">💬 SMS via Twilio</div>
-                <div class="execute-bar-sub">Send a text message to each lead's phone number.</div>
-                <div class="execute-progress" id="smsProgress" aria-live="polite"></div>
-            </div>
-            <button class="btn-execute" id="sendSmsNowBtn">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                Send SMS Now
-            </button>
-            <button class="btn-execute-outline" id="scheduleSmsBtn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                Schedule SMS
-            </button>
-            <!-- Schedule row (hidden until Schedule SMS clicked) -->
-            <div class="schedule-row hidden" id="smsScheduleRow">
-                <label>Send at:</label>
-                <input type="datetime-local" id="smsScheduleTime">
-                <button class="btn-execute" id="confirmSmsScheduleBtn">Confirm Schedule</button>
-                <span class="schedule-warning">⚠ Tab must stay open</span>
-            </div>
-        </div>
-
     </div>
 
     <!-- Settings Modal -->
@@ -764,7 +815,6 @@
                     <li>Add a <strong>Google Maps key</strong> to use Generate Leads <em>(optional)</em></li>
                     <li>Add a <strong>Hunter.io key</strong> to enrich leads with email addresses <em>(optional)</em></li>
                     <li>Add a <strong>Gmail Apps Script URL</strong> (or Outlook Client ID) to send emails directly <em>(optional)</em></li>
-                    <li>Deploy the <strong>Twilio Function</strong> and paste its URL to send SMS <em>(optional)</em></li>
                 </ol>
             </div>
 
@@ -817,47 +867,6 @@
                         <li>Go to <a href="https://hunter.io/api-keys" target="_blank">hunter.io/api-keys</a> and copy your key</li>
                     </ol>
                     Free tier: 25 domain searches/month. Each lead generation run uses 1 search per business found.
-                </div>
-            </div>
-
-            <hr class="settings-divider">
-            <div class="settings-sec-label">💬 SMS Delivery — Twilio (Optional)</div>
-            <p class="provider-hint" style="margin-bottom:0.75rem;">
-                Enables the <strong>Send SMS Now</strong> and <strong>Schedule SMS</strong> buttons. Requires a free Twilio account and a one-time 5-minute Function setup.
-            </p>
-
-            <div class="form-group" style="margin-bottom:1rem;">
-                <label>Twilio Function URL</label>
-                <input type="text" id="twilioFnUrl" placeholder="https://your-service-xxxx.twil.io/send-sms">
-                <div class="provider-hint" style="margin-top:0.5rem;">
-                    <strong>Setup (5 minutes):</strong>
-                    <ol style="margin:0.4rem 0 0 1rem;line-height:2;">
-                        <li>Sign up free at <a href="https://twilio.com" target="_blank">twilio.com</a> — free trial gives ~$15 credit (~1,900 SMS)</li>
-                        <li>Buy a phone number: <a href="https://console.twilio.com/us1/develop/phone-numbers/manage/search" target="_blank">Console → Phone Numbers → Buy a Number</a> (~$1/month)</li>
-                        <li>Go to <a href="https://console.twilio.com/us1/develop/functions/services" target="_blank">Console → Functions &amp; Assets → Services</a> → <em>Create Service</em> (any name)</li>
-                        <li>Click <em>Add Function</em> → set path to <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">/send-sms</code></li>
-                        <li>Replace the default code with the code below, then click <em>Save</em></li>
-                        <li>Click <em>Environment Variables</em> → add <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">FROM_NUMBER</code> = your Twilio number (e.g. <code style="background:#f3f4f6;padding:0.1rem 0.3rem;border-radius:3px;">+12025551234</code>)</li>
-                        <li>Click <em>Deploy All</em> → copy the Function URL and paste it above</li>
-                    </ol>
-                    <details style="margin-top:0.6rem;">
-                        <summary style="cursor:pointer;font-weight:600;font-size:0.75rem;">Show Function code to paste ▸</summary>
-                        <pre style="margin-top:0.4rem;padding:0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.7rem;overflow-x:auto;white-space:pre;line-height:1.6;">exports.handler = function(context, event, callback) {
-  const res = new Twilio.Response();
-  res.appendHeader('Access-Control-Allow-Origin', '*');
-  res.appendHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.appendHeader('Access-Control-Allow-Headers', 'Content-Type');
-  res.appendHeader('Content-Type', 'application/json');
-  if (event.request?.method === 'OPTIONS') {
-    res.setStatusCode(200); return callback(null, res);
-  }
-  context.getTwilioClient().messages
-    .create({ to: event.to, from: context.FROM_NUMBER, body: event.body })
-    .then(m => { res.setBody(JSON.stringify({ success: true, sid: m.sid })); callback(null, res); })
-    .catch(e => { res.setStatusCode(500); res.setBody(JSON.stringify({ success: false, error: e.message })); callback(null, res); });
-};</pre>
-                    </details>
-                    <div style="margin-top:0.5rem;">SMS cost: ~$0.0079/message after trial. Sends from your Twilio number, not your personal number.</div>
                 </div>
             </div>
 
@@ -1007,10 +1016,6 @@ function json(obj) {
                             <td style="padding:0.35rem 0.5rem;">"Google Places error" on Find Leads</td>
                             <td style="padding:0.35rem 0.5rem;">Ensure "Places API (New)" is enabled in Google Cloud Console — not the legacy "Places API".</td>
                         </tr>
-                        <tr style="border-bottom:1px solid var(--border);">
-                            <td style="padding:0.35rem 0.5rem;">SMS fails / HTTP 403 or 401</td>
-                            <td style="padding:0.35rem 0.5rem;">Re-check the Twilio Function is deployed and the FROM_NUMBER environment variable is set.</td>
-                        </tr>
                         <tr>
                             <td style="padding:0.35rem 0.5rem;">Sessions lost after refresh</td>
                             <td style="padding:0.35rem 0.5rem;">localStorage was cleared or quota exceeded (large file uploads). Avoid uploading very large PDFs.</td>
@@ -1020,6 +1025,94 @@ function json(obj) {
             </details>
 
             <button class="btn btn-primary" id="saveSettings" style="width:100%;justify-content:center;">Save Configuration</button>
+        </div>
+    </div>
+
+    <!-- Privacy Policy Page -->
+    <div class="policy-page" id="privacyPage">
+        <div class="policy-body">
+            <button class="policy-back" id="privacyBack">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                Back
+            </button>
+            <h1>Privacy Policy</h1>
+            <p class="policy-date">Effective date: June 2026</p>
+
+            <h2>Overview</h2>
+            <p>This Privacy Policy describes how the AI Email Generator ("the App") handles your information. The App is a client-side tool — all data processing occurs in your browser and on services you explicitly connect. We do not operate a server, we do not collect analytics, and we do not store your data.</p>
+
+            <h2>Data We Collect</h2>
+            <p>The App stores the following exclusively in your browser's <code>localStorage</code> — it never leaves your device except as described below:</p>
+            <ul>
+                <li><strong>API keys</strong> — keys for OpenAI, Google (Gemini, Maps), and Hunter.io that you enter in Settings.</li>
+                <li><strong>Lead / contact records</strong> — business names, email addresses, and phone numbers you upload or generate. Stored per-session in localStorage for continuity across page refreshes.</li>
+                <li><strong>Generated email drafts</strong> — the email content produced by the AI, stored in localStorage within each session.</li>
+                <li><strong>App configuration</strong> — selected AI provider, OAuth client IDs, and Apps Script URL.</li>
+            </ul>
+            <p>We collect no usage data, no crash reports, no analytics, and no personally identifiable information beyond what you explicitly provide.</p>
+
+            <h2>How Your Data Is Used</h2>
+            <ul>
+                <li><strong>AI generation</strong> — your contact records and instructions are sent to the AI provider you select (OpenAI or Google Gemini) solely to generate email drafts. Refer to each provider's privacy policy for how they handle API request data.</li>
+                <li><strong>Lead discovery</strong> — if you use Generate Leads, your search query is sent to the Google Places API. Discovered domains are optionally sent to Hunter.io for email enrichment.</li>
+                <li><strong>Email sending</strong> — if you configure Gmail via Apps Script, email content is sent through your own Google Apps Script deployment running under your Google account. If you configure Outlook, content is sent through the Microsoft Graph API under your account.</li>
+            </ul>
+
+            <h2>Data Sharing</h2>
+            <p>We do not share, sell, rent, or transfer your data to any third party for marketing purposes or for any purpose other than those explicitly described above. The third-party services invoked (OpenAI, Google, Microsoft, Hunter.io) receive only the minimum data required to perform the specific action you trigger.</p>
+
+            <h2>Data Retention</h2>
+            <p>All data is stored in your browser's localStorage. You can clear it at any time via your browser settings or by clearing sessions within the App. We retain no copies.</p>
+
+            <h2>Your Rights</h2>
+            <p>Because the App stores no data outside your browser, you have full control. Delete your localStorage to remove all stored information instantly.</p>
+
+            <h2>Contact</h2>
+            <p>For privacy questions, contact us at <a href="mailto:jaigopaldas6@gmail.com">jaigopaldas6@gmail.com</a>.</p>
+        </div>
+    </div>
+
+    <!-- Terms & Conditions Page -->
+    <div class="policy-page" id="termsPage">
+        <div class="policy-body">
+            <button class="policy-back" id="termsBack">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                Back
+            </button>
+            <h1>Terms &amp; Conditions</h1>
+            <p class="policy-date">Effective date: June 2026</p>
+
+            <h2>Program Name</h2>
+            <p>AI Email Generator</p>
+
+            <h2>Program Description</h2>
+            <p>AI Email Generator is a browser-based tool that uses artificial intelligence to draft personalized business emails from contact records provided by the user. Users may send those drafts via their own Gmail account (through a self-deployed Google Apps Script) or Microsoft Outlook.</p>
+
+            <h2>Acceptance of Terms</h2>
+            <p>By using the App you agree to these Terms. If you do not agree, do not use the App.</p>
+
+            <h2>User Responsibilities</h2>
+            <ul>
+                <li>You are solely responsible for the content of emails you generate and send.</li>
+                <li>You must have a lawful basis to contact each recipient and must comply with all applicable laws including CAN-SPAM, TCPA, GDPR, and any other regulations applicable in your jurisdiction.</li>
+                <li>You must not use the App to send unsolicited bulk messages, spam, or messages that violate any platform's acceptable use policy.</li>
+                <li>You are responsible for maintaining the confidentiality of API keys and access credentials you enter into the App.</li>
+            </ul>
+
+            <h2>Intellectual Property</h2>
+            <p>The App code is provided as-is. AI-generated email drafts are produced by third-party models; you are responsible for reviewing content before sending.</p>
+
+            <h2>Disclaimer of Warranties</h2>
+            <p>The App is provided "as is" without warranties of any kind. We do not guarantee deliverability of emails, accuracy of AI-generated content, or availability of third-party APIs.</p>
+
+            <h2>Limitation of Liability</h2>
+            <p>To the fullest extent permitted by law, we are not liable for any direct, indirect, incidental, or consequential damages arising from your use of the App or the messages you send through it.</p>
+
+            <h2>Changes to These Terms</h2>
+            <p>We may update these Terms from time to time. Continued use of the App after changes are posted constitutes acceptance of the revised Terms.</p>
+
+            <h2>Contact</h2>
+            <p>For questions about these Terms, contact us at <a href="mailto:jaigopaldas6@gmail.com">jaigopaldas6@gmail.com</a>.</p>
         </div>
     </div>
 
@@ -1042,7 +1135,7 @@ function json(obj) {
          2. User clicks "Generate Emails"
             → callGemini / callOpenAI sends prompt + lead data to AI API
             → renderResults() parses the JSON array and calls renderEmailCards()
-         3. Execute bars appear; user sends via Gmail/Outlook or Twilio SMS
+         3. Execute bars appear; user sends via Gmail/Outlook
 
        localStorage keys:
          lg_app_state             — full serialized session state (all instances)
@@ -1052,7 +1145,6 @@ function json(obj) {
          leadforge_outlook_clientid — Outlook OAuth client ID
          lg_maps_key              — Google Places API key
          lg_hunter_key            — Hunter.io API key
-         lg_twilio_fn_url         — Twilio Function URL (CORS proxy for SMS)
        ═══════════════════════════════════════════════════════════════ */
 
     /* ═══════════════════════════════════════════════════════════════
@@ -1068,9 +1160,6 @@ function json(obj) {
          ├─ Email send ─────────────► Gmail via Apps Script web app
          │                └─────────► Outlook Graph API (OAuth via MSAL)
          │
-         ├─ SMS send ───────────────► Twilio Function (user-deployed proxy)
-         │                               └──────────► Twilio REST API
-         │
          └─ State persistence ──────► localStorage (browser)
        ═══════════════════════════════════════════════════════════════ */
 
@@ -1082,21 +1171,14 @@ function json(obj) {
               filesystem or any static host with zero setup.
          Trade-off: No module bundling, no tree-shaking, all code in one file.
 
-       ADR-2: Twilio Function as SMS proxy
-         Why: Twilio's REST API blocks direct browser requests (CORS). Rather
-              than embed credentials in the client, users deploy their own
-              serverless Function that proxies the call. Credentials stay
-              server-side inside the Function's environment variables.
-         Trade-off: One-time 5-minute setup required per user.
-
-       ADR-3: Google Places API (New) for lead discovery
+       ADR-2: Google Places API (New) for lead discovery
          Why: The New API (`places.googleapis.com/v1/places:searchText`) is
               CORS-friendly and accepts a POST with `X-Goog-Api-Key` header.
               The legacy Places API requires server-side proxying.
          Trade-off: Requires enabling "Places API (New)" specifically in GCP;
               enabling only "Places API" (legacy) will not work.
 
-       ADR-4: localStorage for persistence
+       ADR-3: localStorage for persistence
          Why: No backend available. localStorage survives page refresh, supports
               multi-session state, and requires zero infrastructure.
          Trade-off: Unencrypted, limited to ~5 MB, wiped on "Clear Site Data".
@@ -1395,10 +1477,8 @@ function json(obj) {
         if (savedOutlook)     document.getElementById('outlookClientId').value = savedOutlook;
         const savedMaps    = localStorage.getItem('lg_maps_key');
         const savedHunter  = localStorage.getItem('lg_hunter_key');
-        const savedTwilio  = localStorage.getItem('lg_twilio_fn_url');
-        if (savedMaps)    document.getElementById('googleMapsKey').value = savedMaps;
-        if (savedHunter)  document.getElementById('hunterKey').value = savedHunter;
-        if (savedTwilio)  document.getElementById('twilioFnUrl').value = savedTwilio;
+        if (savedMaps)      document.getElementById('googleMapsKey').value = savedMaps;
+        if (savedHunter)    document.getElementById('hunterKey').value = savedHunter;
 
         // Restore sessions or create the first one
         const restoredId = loadAppState();
@@ -1451,8 +1531,6 @@ function json(obj) {
         const hk = document.getElementById('hunterKey').value.trim();
         if (mk) localStorage.setItem('lg_maps_key', mk); else localStorage.removeItem('lg_maps_key');
         if (hk) localStorage.setItem('lg_hunter_key', hk); else localStorage.removeItem('lg_hunter_key');
-        const tfn = document.getElementById('twilioFnUrl').value.trim();
-        if (tfn) localStorage.setItem('lg_twilio_fn_url', tfn); else localStorage.removeItem('lg_twilio_fn_url');
         closeSettings();
         alert('Settings saved.');
     });
@@ -1573,14 +1651,14 @@ function json(obj) {
      * }
      * Consumers: extractEmailsFromAIResponse() parses it (handles markdown fences,
      * trailing commas, smart quotes, per-object recovery). renderEmailCards() renders
-     * it. executeSmsNow() and executeEmailSend() send from it. PDF export reads it.
+     * it. executeEmailSend() sends from it. PDF export reads it.
      * Any change to this schema must be reflected in all four consumers.
      */
     function getSystemPrompt() {
-        return `You are a professional business communication writer. You will be given a list of business contacts and writing instructions. For each contact, write a personalized, genuine email suited to their business context. Return ONLY a raw JSON array with no markdown fences, where each element has exactly these keys: businessName (string), recipientEmail (string — copy from the contact data, or empty string if absent), recipientPhone (string — copy from the contact data, or empty string if absent), emailSubject (string), emailBody (string), smsMessage (string — a concise version of the email's main point, under 160 characters, or empty string). Do not include any text outside the JSON array.`;
+        return `You are a writing assistant that drafts professional emails from structured records. The user will supply records containing names, email addresses, phone numbers, and context about each person or company. Your job is to compose a short, genuine, tailored email for each record according to the user's instructions. Respond with ONLY a valid JSON array — no markdown code fences, no explanations, nothing outside the array. Each element of the array must have exactly these string keys: "businessName" (the company or person name from the record), "recipientEmail" (email address copied exactly from the record, or "" if not present), "recipientPhone" (phone number copied exactly from the record, or "" if not present), "emailSubject" (a clear subject line), "emailBody" (the full email text), "smsMessage" (a single-sentence digest of the email under 160 characters, or "" if not applicable).`;
     }
     function getUserPrompt() {
-        return `Writing instructions:\n${els.emailInstructions.value || 'Write a concise, professional email that clearly explains the value being offered and invites a response.'}\n\nBusiness contacts data is attached. Write one email per contact.`;
+        return `Instructions for the email drafts:\n${els.emailInstructions.value || 'Write a concise, friendly, professional email. Be specific to their industry and keep it under 150 words.'}\n\nThe records to draft emails for are attached. Produce one array element per record.`;
     }
     function getBase64(dataUrl) { return dataUrl.split(',')[1]; }
 
@@ -1671,9 +1749,11 @@ function json(obj) {
             const card = document.createElement('div');
             card.className = 'email-card';
             card.id = `email-card-${index}`;
+            const smsHref = item.recipientPhone
+                ? 'sms:' + encodeURIComponent(item.recipientPhone) + (item.smsMessage ? '?body=' + encodeURIComponent(item.smsMessage) : '')
+                : '';
             card.innerHTML = `
                 <div class="card-badges">
-                    <span class="status-badge" id="badge-sms-${index}"></span>
                     <span class="status-badge" id="badge-email-${index}"></span>
                 </div>
                 <h4>Target: ${escapeHtml(item.businessName || 'Lead ' + (index + 1))}</h4>
@@ -1683,11 +1763,11 @@ function json(obj) {
                 </div>
                 ${item.recipientPhone ? `<div class="lead-phone-line">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.61 3.38 2 2 0 0 1 3.6 1.21h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.96a16 16 0 0 0 6.29 6.29l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
-                    ${escapeHtml(item.recipientPhone)}
+                    <a href="${smsHref}" style="color:inherit;text-decoration:none;" title="Open in SMS app">${escapeHtml(item.recipientPhone)}</a>
                 </div>` : ''}
                 <div style="font-weight:500;margin-bottom:0.5rem;color:var(--text-main);">Subject: ${escapeHtml(item.emailSubject)}</div>
                 <div class="email-content">${escapeHtml(item.emailBody)}</div>
-                ${item.smsMessage ? `<div style="margin-top:0.75rem;padding:0.6rem 0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.8rem;color:var(--text-muted);border-left:3px solid var(--border);"><strong style="color:var(--text-main);">SMS:</strong> ${escapeHtml(item.smsMessage)}</div>` : ''}
+                ${item.smsMessage ? `<div style="margin-top:0.75rem;padding:0.6rem 0.75rem;background:#f3f4f6;border-radius:0.4rem;font-size:0.8rem;color:var(--text-muted);border-left:3px solid var(--border);"><strong style="color:var(--text-main);">SMS draft:</strong> ${escapeHtml(item.smsMessage)} <a href="${smsHref}" style="margin-left:0.5rem;font-size:0.72rem;color:var(--text-muted);white-space:nowrap;">📱 Open in SMS app</a></div>` : ''}
             `;
             els.resultsList.appendChild(card);
         });
@@ -1839,14 +1919,7 @@ function json(obj) {
         const card  = document.getElementById(`email-card-${index}`);
         const badge = document.getElementById(`badge-${type}-${index}`);
         if (!card || !badge) return;
-        card.dataset[type + 'Status'] = status;
-        const emailS = card.dataset.emailStatus || '';
-        const smsS   = card.dataset.smsStatus   || '';
-        const combined = emailS === 'failed' || smsS === 'failed' ? 'failed'
-                       : emailS === 'sent'   || smsS === 'sent'   ? 'sent'
-                       : emailS === 'sending'|| smsS === 'sending' ? 'sending'
-                       : '';
-        card.className    = `email-card${combined ? ' email-' + combined : ''}`;
+        card.className    = `email-card${status ? ' email-' + status : ''}`;
         badge.className   = `status-badge ${status}`;
         badge.textContent = text;
     }
@@ -2223,105 +2296,20 @@ function json(obj) {
     });
 
     // ═══════════════════════════════════════════════
-    //  SMS — Twilio
+    //  Policy Pages
     // ═══════════════════════════════════════════════
-
-    function toE164(phone) {
-        const digits = (phone || '').replace(/\D/g, '');
-        if (!digits) return '';
-        if (digits.length === 10) return '+1' + digits;       // US: assume +1
-        if (digits.length > 10)   return '+' + digits;
-        return '';
+    function showPolicyPage(id) {
+        document.getElementById(id).classList.add('active');
+        closeSidebar();
+    }
+    function hidePolicyPage(id) {
+        document.getElementById(id).classList.remove('active');
     }
 
-    async function sendViaTwilio(fnUrl, to, body) {
-        const res = await fetch(fnUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ to, body })
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || data.success === false) throw new Error(data.error || `HTTP ${res.status}`);
-        return data.sid;
-    }
-
-    async function executeSmsNow() {
-        const fnUrl    = localStorage.getItem('lg_twilio_fn_url');
-        const emails   = state.generatedEmails;
-        const progress = document.getElementById('smsProgress');
-        const nowBtn   = document.getElementById('sendSmsNowBtn');
-        const schBtn   = document.getElementById('scheduleSmsBtn');
-
-        if (!fnUrl) {
-            alert('Add your Twilio Function URL in Settings to send SMS.');
-            els.settingsModal.classList.add('active');
-            return;
-        }
-        if (!emails.length) { alert('No emails/leads generated yet.'); return; }
-
-        if (emails.every(e => !e.recipientPhone)) {
-            alert('No phone numbers found in the lead data. Make sure your leads include phone numbers (e.g. use the Generate Leads feature or upload a leads file with phone numbers).');
-            return;
-        }
-
-        nowBtn.disabled = schBtn.disabled = true;
-        progress.style.display = 'block';
-
-        let sent = 0, failed = 0;
-        for (let i = 0; i < emails.length; i++) {
-            const em = emails[i];
-            if (!em.recipientPhone) {
-                setCardStatus(i, 'sms', 'failed', '⚠ No phone');
-                failed++; continue;
-            }
-            const phone = toE164(em.recipientPhone);
-            if (!phone) {
-                setCardStatus(i, 'sms', 'failed', '⚠ Bad number');
-                failed++; continue;
-            }
-            const message = em.smsMessage || em.emailBody.slice(0, 155) + '…';
-            setCardStatus(i, 'sms', 'sending', '⏳ SMS…');
-            progress.textContent = `Sending SMS ${i + 1} of ${emails.length}…`;
-            try {
-                await sendViaTwilio(fnUrl, phone, message);
-                setCardStatus(i, 'sms', 'sent', '✓ SMS Sent'); sent++;
-            } catch(e) {
-                setCardStatus(i, 'sms', 'failed', '✗ SMS Failed'); failed++;
-                console.error(`SMS ${i} failed:`, e);
-            }
-            await new Promise(r => setTimeout(r, 300));
-        }
-
-        progress.textContent = `SMS done — ${sent} sent, ${failed} failed.`;
-        nowBtn.disabled = schBtn.disabled = false;
-    }
-
-    document.getElementById('sendSmsNowBtn').addEventListener('click', executeSmsNow);
-
-    // SMS schedule toggle
-    document.getElementById('scheduleSmsBtn').addEventListener('click', () => {
-        const row = document.getElementById('smsScheduleRow');
-        row.classList.toggle('hidden');
-        if (!row.classList.contains('hidden')) {
-            const dt = document.getElementById('smsScheduleTime');
-            if (!dt.value) {
-                const d = new Date(Date.now() + 60 * 60 * 1000);
-                dt.value = d.toISOString().slice(0, 16);
-            }
-        }
-    });
-
-    document.getElementById('confirmSmsScheduleBtn').addEventListener('click', () => {
-        const dt = document.getElementById('smsScheduleTime').value;
-        if (!dt) { alert('Please select a date and time.'); return; }
-        const ms = new Date(dt).getTime() - Date.now();
-        if (ms < 60000) { alert('Please schedule at least 1 minute in the future.'); return; }
-        document.getElementById('smsScheduleRow').classList.add('hidden');
-        const progress = document.getElementById('smsProgress');
-        progress.style.display = 'block';
-        progress.textContent = `SMS scheduled for ${new Date(dt).toLocaleString()} — keep this tab open.`;
-        setTimeout(executeSmsNow, ms);
-    });
+    document.getElementById('privacyPolicyBtn').addEventListener('click', () => showPolicyPage('privacyPage'));
+    document.getElementById('termsBtn').addEventListener('click',          () => showPolicyPage('termsPage'));
+    document.getElementById('privacyBack').addEventListener('click',       () => hidePolicyPage('privacyPage'));
+    document.getElementById('termsBack').addEventListener('click',         () => hidePolicyPage('termsPage'));
 
     // ═══════════════════════════════════════════════
     //  Boot
